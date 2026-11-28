@@ -61,7 +61,7 @@ public sealed class MainForm : Form
     {
         _manager = manager;
 
-        Text = "iCmd · 后台任务管理";
+        Text = $"iCmd {AppInfo.Version} · 后台任务管理";
         Icon = AppIcons.Large;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterScreen;

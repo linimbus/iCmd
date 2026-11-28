@@ -318,9 +318,8 @@ public sealed class TrayAppContext : ApplicationContext
 
     private void ShowAbout()
     {
-        var version = typeof(TrayAppContext).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
         var text =
-            $"iCmd {version}\n\n" +
+            $"iCmd {AppInfo.Version}\n\n" +
             "轻量、无任务栏的 Windows 后台命令与计划任务管理器。\n\n" +
             $"数据目录：{DataStore.Root}\n\n" +
             "双击托盘图标可打开任务列表。";
