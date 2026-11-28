@@ -61,15 +61,7 @@ dotnet run --project iCmd.csproj
 publish.cmd
 ```
 
-生成自包含单文件：`dist\iCmd.exe`（win-x64，无需安装 .NET，体积较大）。
-
-如果希望剥离 .NET 运行时、减小体积：
-
-```cmd
-publish-fd.cmd
-```
-
-生成框架依赖单文件：`dist-fd\iCmd.exe`（约 330 KB，需要目标机器安装 **.NET 10 Desktop Runtime (x64)**）。
+生成框架依赖单文件：`publish\iCmd.exe`（约 330 KB，需要目标机器安装 **.NET 10 Desktop Runtime (x64)**）。
 
 > WinForms 不支持 Native AOT / 裁剪，因此无法做到既不带 .NET 运行时、又完全独立运行。
 
