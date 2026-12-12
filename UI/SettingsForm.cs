@@ -17,6 +17,8 @@ public sealed class SettingsForm : Form
     private CheckBox _startupHintCheck = null!;
     private CheckBox _mcpEnabledCheck = null!;
     private CheckBox _mcpListCheck = null!;
+    private CheckBox _mcpLogsCheck = null!;
+    private CheckBox _mcpControlCheck = null!;
     private CheckBox _mcpAddCheck = null!;
     private CheckBox _mcpUpdateCheck = null!;
     private CheckBox _mcpDeleteCheck = null!;
@@ -35,7 +37,7 @@ public sealed class SettingsForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         ShowIcon = true;
-        ClientSize = new Size(470, 450);
+        ClientSize = new Size(470, 510);
 
         BuildUi();
         LoadValues();
@@ -114,6 +116,8 @@ public sealed class SettingsForm : Form
     {
         _mcpEnabledCheck = CreateCheckBox("启用 MCP 服务");
         _mcpListCheck = CreateCheckBox("允许查询任务");
+        _mcpLogsCheck = CreateCheckBox("允许查看任务日志");
+        _mcpControlCheck = CreateCheckBox("允许控制任务（启动/停止/重启）");
         _mcpAddCheck = CreateCheckBox("允许添加任务");
         _mcpUpdateCheck = CreateCheckBox("允许修改任务");
         _mcpDeleteCheck = CreateCheckBox("允许删除任务");
@@ -161,6 +165,8 @@ public sealed class SettingsForm : Form
         var table = CreateTable();
         AddWide(table, _mcpEnabledCheck);
         AddWide(table, _mcpListCheck);
+        AddWide(table, _mcpLogsCheck);
+        AddWide(table, _mcpControlCheck);
         AddWide(table, _mcpAddCheck);
         AddWide(table, _mcpUpdateCheck);
         AddWide(table, _mcpDeleteCheck);
@@ -212,6 +218,8 @@ public sealed class SettingsForm : Form
 
         _mcpEnabledCheck.Checked = _settings.McpEnabled;
         _mcpListCheck.Checked = _settings.McpAllowList;
+        _mcpLogsCheck.Checked = _settings.McpAllowLogs;
+        _mcpControlCheck.Checked = _settings.McpAllowControl;
         _mcpAddCheck.Checked = _settings.McpAllowAdd;
         _mcpUpdateCheck.Checked = _settings.McpAllowUpdate;
         _mcpDeleteCheck.Checked = _settings.McpAllowDelete;
@@ -265,6 +273,8 @@ public sealed class SettingsForm : Form
         _settings.ShowStartupHint = _startupHintCheck.Checked;
         _settings.McpEnabled = _mcpEnabledCheck.Checked;
         _settings.McpAllowList = _mcpListCheck.Checked;
+        _settings.McpAllowLogs = _mcpLogsCheck.Checked;
+        _settings.McpAllowControl = _mcpControlCheck.Checked;
         _settings.McpAllowAdd = _mcpAddCheck.Checked;
         _settings.McpAllowUpdate = _mcpUpdateCheck.Checked;
         _settings.McpAllowDelete = _mcpDeleteCheck.Checked;

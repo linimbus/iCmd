@@ -349,7 +349,7 @@ public sealed class McpServer : IDisposable
                 ["version"] = AppInfo.Version.TrimStart('v')
             },
             ["instructions"] =
-                "iCmd 后台任务管理器。使用 list_tasks 查看任务和状态；add_task/update_task/delete_task 受设置中的权限开关控制。"
+                "iCmd 后台任务管理器。使用 list_tasks 查看任务和状态，get_task_logs 读取日志；start_task/stop_task/restart_task 控制运行；add_task/update_task/delete_task 管理任务。以上操作均受设置中的权限开关控制。"
         };
     }
 
@@ -357,6 +357,13 @@ public sealed class McpServer : IDisposable
     {
         var tools = new JsonArray();
         if (_settings.McpAllowList) tools.Add(ListTasksTool());
+        if (_settings.McpAllowLogs) tools.Add(TaskLogsTool());
+        if (_settings.McpAllowControl)
+        {
+            tools.Add(StartTaskTool());
+            tools.Add(StopTaskTool());
+            tools.Add(RestartTaskTool());
+        }
         if (_settings.McpAllowAdd) tools.Add(AddTaskTool());
         if (_settings.McpAllowUpdate) tools.Add(UpdateTaskTool());
         if (_settings.McpAllowDelete) tools.Add(DeleteTaskTool());
@@ -386,6 +393,10 @@ public sealed class McpServer : IDisposable
             var text = name switch
             {
                 "list_tasks" when _settings.McpAllowList => CallListTasks(arguments),
+                "get_task_logs" when _settings.McpAllowLogs => CallGetTaskLogs(arguments),
+                "start_task" when _settings.McpAllowControl => CallStartTask(arguments),
+                "stop_task" when _settings.McpAllowControl => CallStopTask(arguments),
+                "restart_task" when _settings.McpAllowControl => CallRestartTask(arguments),
                 "add_task" when _settings.McpAllowAdd => CallAddTask(arguments),
                 "update_task" when _settings.McpAllowUpdate => CallUpdateTask(arguments),
                 "delete_task" when _settings.McpAllowDelete => CallDeleteTask(arguments),
@@ -441,6 +452,83 @@ public sealed class McpServer : IDisposable
         {
             ["count"] = rows.Count,
             ["tasks"] = rows
+        }.ToJsonString(JsonOptions);
+    }
+
+    private string CallGetTaskLogs(JsonObject arguments)
+    {
+        var (task, id) = RequireTask(arguments);
+        var maxBytes = GetInt(arguments, "maxBytes");
+        var limit = Math.Clamp(maxBytes ?? 512 * 1024, 1024, 2 * 1024 * 1024);
+
+        return new JsonObject
+        {
+            ["id"] = id,
+            ["name"] = task.Name,
+            ["length"] = LogStore.GetLength(id),
+            ["text"] = LogStore.ReadTail(id, limit)
+        }.ToJsonString(JsonOptions);
+    }
+
+    private string CallStartTask(JsonObject arguments)
+    {
+        var (task, id) = RequireTask(arguments);
+        if (!task.Enabled)
+            throw new McpToolException($"任务已禁用：{task.Name}");
+
+        var info = GetInfo(id);
+        if (info != null && info.RunningCount >= info.MaxInstances)
+            throw new McpToolException($"已达到实例上限（{info.MaxInstances}）");
+
+        if (!_manager.StartTask(id, "MCP"))
+            throw new McpToolException($"启动失败：{task.Name}");
+
+        return OkMessage("已启动任务", task);
+    }
+
+    private string CallStopTask(JsonObject arguments)
+    {
+        var (task, id) = RequireTask(arguments);
+        var info = GetInfo(id);
+        if (info == null || !info.IsRunning)
+            throw new McpToolException($"任务未在运行：{task.Name}");
+
+        _manager.StopTask(id);
+        return OkMessage("已停止任务", task);
+    }
+
+    private string CallRestartTask(JsonObject arguments)
+    {
+        var (task, id) = RequireTask(arguments);
+        if (!task.Enabled)
+            throw new McpToolException($"任务已禁用：{task.Name}");
+
+        _manager.RestartTask(id);
+        return OkMessage("已重启任务", task);
+    }
+
+    private (TaskDefinition Task, string Id) RequireTask(JsonObject arguments)
+    {
+        var id = GetString(arguments, "id");
+        if (string.IsNullOrWhiteSpace(id))
+            throw new McpToolException("缺少必填参数：id");
+
+        var task = _manager.GetTask(id)
+                   ?? throw new McpToolException($"任务不存在：{id}");
+        return (task, id);
+    }
+
+    private TaskInfo? GetInfo(string id) => _manager.GetTasks()
+        .FirstOrDefault(t => string.Equals(t.Task.Id, id, StringComparison.Ordinal));
+
+    private static string OkMessage(string action, TaskDefinition task)
+    {
+        return new JsonObject
+        {
+            ["ok"] = true,
+            ["id"] = task.Id,
+            ["name"] = task.Name,
+            ["message"] = $"{action}：{task.Name}"
         }.ToJsonString(JsonOptions);
     }
 
@@ -729,6 +817,57 @@ public sealed class McpServer : IDisposable
           }
         }
         """);
+
+    private static JsonObject TaskLogsTool()
+    {
+        return new JsonObject
+        {
+            ["name"] = "get_task_logs",
+            ["description"] = "读取任务的运行日志（默认最近 512 KB）。",
+            ["inputSchema"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["id"] = new JsonObject { ["type"] = "string", ["description"] = "任务 ID" },
+                    ["maxBytes"] = new JsonObject
+                    {
+                        ["type"] = "integer",
+                        ["minimum"] = 1024,
+                        ["maximum"] = 2097152,
+                        ["description"] = "最多读取的字节数，默认 524288"
+                    }
+                },
+                ["required"] = new JsonArray("id"),
+                ["additionalProperties"] = false
+            }
+        };
+    }
+
+    private static JsonObject StartTaskTool() => TaskIdTool("start_task", "启动指定任务。");
+
+    private static JsonObject StopTaskTool() => TaskIdTool("stop_task", "停止指定任务的全部运行实例。");
+
+    private static JsonObject RestartTaskTool() => TaskIdTool("restart_task", "重启指定任务。");
+
+    private static JsonObject TaskIdTool(string name, string description)
+    {
+        return new JsonObject
+        {
+            ["name"] = name,
+            ["description"] = description,
+            ["inputSchema"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["id"] = new JsonObject { ["type"] = "string", ["description"] = "任务 ID" }
+                },
+                ["required"] = new JsonArray("id"),
+                ["additionalProperties"] = false
+            }
+        };
+    }
 
     private static JsonObject TaskProperties() => ToolFromJson("""
         {

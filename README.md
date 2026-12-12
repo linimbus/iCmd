@@ -56,11 +56,17 @@ iCmd 内置一个基于 HTTP + JSON-RPC 2.0 的 MCP（Model Context Protocol）�
 - 权限开关（括号内为默认值）：
   - 启用 MCP 服务（开）
   - 允许查询任务（开）
+  - 允许查看任务日志（开）
+  - 允许控制任务：启动/停止/重启（关）
   - 允许添加任务（关）
   - 允许修改任务（关）
   - 允许删除任务（关）
 - 可用工具：
   - `list_tasks`：查询任务列表与状态（运行中、退出码、下次运行时间等），可按 `id` 过滤。
+  - `get_task_logs`：读取任务运行日志（默认最近 512 KB）。
+  - `start_task`：启动任务。
+  - `stop_task`：停止任务的全部运行实例。
+  - `restart_task`：重启任务。
   - `add_task`：新增任务，至少提供 `fileName`。
   - `update_task`：修改任务，只需提供要调整的字段。
   - `delete_task`：删除任务及其日志文件。

@@ -22,6 +22,12 @@ public sealed class AppSettings
     /// <summary>是否允许通过 MCP 查询任务列表与状态。</summary>
     public bool McpAllowList { get; set; } = true;
 
+    /// <summary>是否允许通过 MCP 查看任务日志。</summary>
+    public bool McpAllowLogs { get; set; } = true;
+
+    /// <summary>是否允许通过 MCP 启动、停止或重启任务。</summary>
+    public bool McpAllowControl { get; set; }
+
     /// <summary>是否允许通过 MCP 新增任务。</summary>
     public bool McpAllowAdd { get; set; }
 
