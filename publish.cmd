@@ -23,7 +23,7 @@ copy /Y "README.md" "publish\package\README.md" >nul
 
 if exist "%ZIP_NAME%" del /q "%ZIP_NAME%"
 
-tar -a -c -f "%ZIP_NAME%" -C "publish\package" .
+tar -a -c -f "%ZIP_NAME%" -C "publish\package" iCmd.exe README.md
 if errorlevel 1 (
     echo.
     echo Failed to create zip.

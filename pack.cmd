@@ -15,7 +15,7 @@ copy /Y "README.md" "publish\package\README.md" >nul
 
 if exist "iCmd-win-x64-fd.zip" del /q "iCmd-win-x64-fd.zip"
 
-tar -a -c -f "iCmd-win-x64-fd.zip" -C "publish\package" .
+tar -a -c -f "iCmd-win-x64-fd.zip" -C "publish\package" iCmd.exe README.md
 if errorlevel 1 (
     echo.
     echo Failed to create zip.
@@ -25,5 +25,5 @@ if errorlevel 1 (
 rmdir /s /q "publish\package"
 
 echo.
-echo Packaged: %cd%\iCmd-win-x64.zip
+echo Packaged: %cd%\iCmd-win-x64-fd.zip
 echo Requires: .NET 10 Desktop Runtime (x64)
