@@ -9,6 +9,27 @@ public sealed class AppSettings
 {
     public bool NotifyOnFailure { get; set; } = true;
     public bool ShowStartupHint { get; set; } = true;
+
+    /// <summary>是否启用 MCP 服务。</summary>
+    public bool McpEnabled { get; set; } = true;
+
+    /// <summary>MCP 监听地址，默认仅本机回环。</summary>
+    public string McpAddress { get; set; } = "127.0.0.1";
+
+    /// <summary>MCP 监听端口。</summary>
+    public int McpPort { get; set; } = 8765;
+
+    /// <summary>是否允许通过 MCP 查询任务列表与状态。</summary>
+    public bool McpAllowList { get; set; } = true;
+
+    /// <summary>是否允许通过 MCP 新增任务。</summary>
+    public bool McpAllowAdd { get; set; }
+
+    /// <summary>是否允许通过 MCP 修改任务。</summary>
+    public bool McpAllowUpdate { get; set; }
+
+    /// <summary>是否允许通过 MCP 删除任务。</summary>
+    public bool McpAllowDelete { get; set; }
 }
 
 public static class DataStore

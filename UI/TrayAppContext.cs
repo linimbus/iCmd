@@ -19,8 +19,8 @@ public sealed class TrayAppContext : ApplicationContext
     private readonly AppSettings _settings;
     private readonly HotkeyManager _hotkeys;
 
-    private ToolStripMenuItem _startupItem = null!;
-    private ToolStripMenuItem _notifyItem = null!;
+    private McpServer? _mcp;
+
     private ToolStripMenuItem _hotkeyMenu = null!;
     private string _lastHotkeyFailures = "";
     private volatile bool _exiting;
@@ -76,6 +76,7 @@ public sealed class TrayAppContext : ApplicationContext
         _manager.Start();
         ApplyHotkeys();
         UpdateTrayText();
+        StartMcp(notify: false);
 
         if (!string.IsNullOrWhiteSpace(_manager.LoadWarning))
         {
@@ -94,7 +95,7 @@ public sealed class TrayAppContext : ApplicationContext
         var menu = new ContextMenuStrip
         {
             ShowImageMargin = false,
-            ShowCheckMargin = true,
+            ShowCheckMargin = false,
             Font = Theme.Body
         };
 
@@ -113,35 +114,8 @@ public sealed class TrayAppContext : ApplicationContext
         _hotkeyMenu = new ToolStripMenuItem("快捷键");
         _hotkeyMenu.DropDownOpening += (_, _) => RebuildHotkeyMenu();
 
-        _startupItem = new ToolStripMenuItem("开机自启动")
-        {
-            CheckOnClick = true,
-            Checked = StartupManager.IsEnabled()
-        };
-        _startupItem.Click += (_, _) =>
-        {
-            var desired = _startupItem.Checked;
-            if (StartupManager.SetEnabled(desired)) return;
-
-            _startupItem.Checked = !desired;
-            MessageBox.Show(
-                OwnerWindow,
-                "无法修改开机启动项。\n\n请确认当前用户有写入注册表 HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run 的权限。",
-                "iCmd",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Warning);
-        };
-
-        _notifyItem = new ToolStripMenuItem("任务失败时通知")
-        {
-            CheckOnClick = true,
-            Checked = _settings.NotifyOnFailure
-        };
-        _notifyItem.Click += (_, _) =>
-        {
-            _settings.NotifyOnFailure = _notifyItem.Checked;
-            DataStore.SaveSettings(_settings);
-        };
+        var settings = new ToolStripMenuItem("设置…");
+        settings.Click += (_, _) => ShowSettings();
 
         var openData = new ToolStripMenuItem("打开数据目录");
         openData.Click += (_, _) => OpenDataDirectory();
@@ -161,20 +135,12 @@ public sealed class TrayAppContext : ApplicationContext
             stopAll,
             _hotkeyMenu,
             new ToolStripSeparator(),
-            _startupItem,
-            _notifyItem,
-            new ToolStripSeparator(),
+            settings,
             openData,
             about,
             new ToolStripSeparator(),
             exit
         });
-
-        menu.Opening += (_, _) =>
-        {
-            _startupItem.Checked = StartupManager.IsEnabled();
-            _notifyItem.Checked = _settings.NotifyOnFailure;
-        };
 
         return menu;
     }
@@ -316,6 +282,48 @@ public sealed class TrayAppContext : ApplicationContext
         }
     }
 
+    private void ShowSettings()
+    {
+        using var form = new SettingsForm(_settings);
+        var owner = OwnerWindow;
+        var result = owner == null ? form.ShowDialog() : form.ShowDialog(owner);
+        if (result == DialogResult.OK)
+            StartMcp(notify: true);
+    }
+
+    private void StartMcp(bool notify)
+    {
+        try { _mcp?.Dispose(); } catch { }
+        _mcp = null;
+
+        if (!_settings.McpEnabled) return;
+
+        var server = new McpServer(_manager, _settings);
+        try
+        {
+            server.Start();
+            _mcp = server;
+        }
+        catch (Exception ex)
+        {
+            server.Dispose();
+
+            if (notify)
+            {
+                MessageBox.Show(
+                    OwnerWindow,
+                    $"MCP 服务启动失败（{_settings.McpAddress}:{_settings.McpPort}）：\n{ex.Message}",
+                    "MCP 服务",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+            }
+            else
+            {
+                ShowBalloon("MCP 服务启动失败", ex.Message, ToolTipIcon.Warning);
+            }
+        }
+    }
+
     private void ShowAbout()
     {
         var text =
@@ -448,6 +456,7 @@ public sealed class TrayAppContext : ApplicationContext
         try { _statusTimer.Stop(); } catch { }
         try { _hotkeys.Dispose(); } catch { }
         try { _activateEvent.Set(); } catch { }
+        try { _mcp?.Dispose(); } catch { }
         try { _manager.Dispose(); } catch { }
         try
         {

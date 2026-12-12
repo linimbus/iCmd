@@ -209,7 +209,7 @@ public sealed class MainForm : Form
             Text = "＋  添加任务",
             Primary = true,
             Width = 142,
-            Height = 38,
+            Height = 34,
             Anchor = AnchorStyles.Right,
             Margin = new Padding(0, 4, 0, 0)
         };

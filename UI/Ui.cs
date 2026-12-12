@@ -38,6 +38,19 @@ internal static class Ui
         else textBox.HandleCreated += (_, _) => Apply();
     }
 
+    /// <summary>创建统一尺寸的普通按钮，供各对话框保持一致的高度与最小宽度。</summary>
+    public static Button CreateButton(string text, int minimumWidth = 84)
+    {
+        return new Button
+        {
+            Text = text,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(minimumWidth, 0),
+            Margin = Padding.Empty
+        };
+    }
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
 }

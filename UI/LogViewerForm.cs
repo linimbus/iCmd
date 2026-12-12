@@ -175,7 +175,7 @@ public sealed class LogViewerForm : Form
         var refresh = new ModernButton
         {
             Text = "刷新",
-            Width = 70,
+            Width = 108,
             Height = 36,
             Margin = new Padding(0, 0, 8, 0)
         };
@@ -184,7 +184,7 @@ public sealed class LogViewerForm : Form
         var openFolder = new ModernButton
         {
             Text = "打开日志目录",
-            Width = 116,
+            Width = 108,
             Height = 36,
             Margin = new Padding(0, 0, 8, 0)
         };
@@ -193,7 +193,7 @@ public sealed class LogViewerForm : Form
         var clear = new ModernButton
         {
             Text = "清空",
-            Width = 70,
+            Width = 108,
             Height = 36,
             DangerStyle = true,
             Margin = new Padding(0, 0, 8, 0)
@@ -204,7 +204,7 @@ public sealed class LogViewerForm : Form
         {
             Text = "关闭",
             Primary = true,
-            Width = 84,
+            Width = 108,
             Height = 36,
             Margin = Padding.Empty
         };

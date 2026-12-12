@@ -4,6 +4,7 @@ using iCmd.Core;
 
 namespace iCmd.UI;
 
+/// <summary>任务编辑窗口：仅使用标准 WinForms 控件和表格布局，不包含自绘或美化元素。</summary>
 public sealed class TaskEditorForm : Form
 {
     private readonly TaskDefinition _source;
@@ -33,8 +34,7 @@ public sealed class TaskEditorForm : Form
     private TableLayoutPanel _intervalGroup = null!;
     private TableLayoutPanel _dailyGroup = null!;
     private Label _errorLabel = null!;
-    private ModernButton _saveButton = null!;
-    private int _contentRow;
+    private Button _saveButton = null!;
     private RadioButton _headlessRadio = null!;
     private RadioButton _headedRadio = null!;
     private Label _modeHint = null!;
@@ -59,10 +59,6 @@ public sealed class TaskEditorForm : Form
         MaximizeBox = false;
         ClientSize = new Size(640, 660);
         MinimumSize = new Size(560, 540);
-        BackColor = Theme.Background;
-        Font = Theme.Body;
-        Padding = new Padding(20, 16, 20, 14);
-        DoubleBuffered = true;
 
         BuildUi();
         LoadValues();
@@ -82,63 +78,12 @@ public sealed class TaskEditorForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 3,
-            BackColor = Theme.Background,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty
+            RowCount = 2,
+            Padding = new Padding(12, 12, 12, 0)
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
-
-        root.Controls.Add(BuildHeader(), 0, 0);
-        root.Controls.Add(BuildContent(), 0, 1);
-        root.Controls.Add(BuildFooter(), 0, 2);
-        Controls.Add(root);
-    }
-
-    private Control BuildHeader()
-    {
-        var header = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            AutoSize = true,
-            BackColor = Theme.Background,
-            Margin = Padding.Empty
-        };
-
-        header.Controls.Add(new Label
-        {
-            Text = _isNew ? "添加任务" : "编辑任务",
-            AutoSize = true,
-            Font = Theme.DialogTitle,
-            ForeColor = Theme.Text,
-            Margin = Padding.Empty
-        });
-        header.Controls.Add(new Label
-        {
-            Text = "配置命令、执行计划、失败重试、多实例和通知",
-            AutoSize = true,
-            Font = Theme.Small,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(1, 4, 0, 0)
-        });
-
-        return header;
-    }
-
-    private Control BuildContent()
-    {
-        var card = new CardPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoScroll = true,
-            Padding = new Padding(18, 12, 18, 12),
-            Margin = new Padding(0, 2, 0, 6),
-            BackColor = Theme.Surface
-        };
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var content = new TableLayoutPanel
         {
@@ -146,525 +91,279 @@ public sealed class TaskEditorForm : Form
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1,
-            RowCount = 0,
-            BackColor = Theme.Surface,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        _contentRow = 0;
 
+        var row = 0;
+
+        void AddContent(Control control)
+        {
+            content.RowCount = row + 1;
+            content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            content.Controls.Add(control, 0, row);
+            row++;
+        }
+
+        AddContent(BuildBasicGroup());
+        AddContent(BuildScheduleGroup());
+        AddContent(BuildRunOptionsGroup());
+        AddContent(BuildRetryGroup());
+        AddContent(BuildMultiInstanceGroup());
+        AddContent(BuildNotifyGroup());
+
+        _errorLabel = new Label
+        {
+            AutoSize = true,
+            Visible = false,
+            ForeColor = Color.Red,
+            Margin = new Padding(3, 6, 3, 0)
+        };
+        AddContent(_errorLabel);
+
+        var scroll = new Panel
+        {
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
+            Margin = Padding.Empty
+        };
+        scroll.Controls.Add(content);
+
+        root.Controls.Add(scroll, 0, 0);
+        root.Controls.Add(BuildFooter(), 0, 1);
+        Controls.Add(root);
+    }
+
+    private Control BuildBasicGroup()
+    {
         _nameBox = CreateTextBox();
         _fileBox = CreateTextBox();
         _argsBox = CreateTextBox();
         _dirBox = CreateTextBox();
 
-        AddField(content, "任务名称", _nameBox);
+        var table = CreateTable();
+        AddRow(table, "任务名称", _nameBox);
+        AddRow(table, "命令 / 可执行文件", CreateBrowseRow(_fileBox, "浏览…", BrowseFile));
+        AddRow(table, "命令参数", _argsBox);
+        AddRow(table, "工作目录", CreateBrowseRow(_dirBox, "选择…", BrowseDirectory));
 
-        var commandRow = CreateBrowseRow(_fileBox, "浏览…", BrowseFile);
-        AddField(content, "命令 / 可执行文件", commandRow);
+        var group = CreateGroup("基本");
+        group.Controls.Add(table);
+        return group;
+    }
 
-        AddField(content, "命令参数", _argsBox);
-
-        var directoryRow = CreateBrowseRow(_dirBox, "选择…", BrowseDirectory);
-        AddField(content, "工作目录", directoryRow);
-
-        AddContent(content, new Panel
-        {
-            Height = 1,
-            Dock = DockStyle.Fill,
-            BackColor = Theme.Border,
-            Margin = new Padding(0, 12, 0, 10)
-        });
-
-        AddContent(content, new Label
-        {
-            Text = "执行计划",
-            AutoSize = true,
-            Font = Theme.Section,
-            ForeColor = Theme.Text,
-            Margin = new Padding(0, 0, 0, 2)
-        });
-
+    private Control BuildScheduleGroup()
+    {
         _scheduleCombo = new ComboBox
         {
             Dock = DockStyle.Fill,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            FlatStyle = FlatStyle.Standard,
-            Font = Theme.BodyLarge,
-            Margin = new Padding(0, 0, 0, 2)
+            DropDownStyle = ComboBoxStyle.DropDownList
         };
         _scheduleCombo.Items.AddRange(new object[] { "手动运行", "固定间隔", "每天定时" });
         _scheduleCombo.SelectedIndexChanged += (_, _) => UpdateScheduleVisibility();
-        AddField(content, "计划方式", _scheduleCombo);
 
         _intervalValue = new NumericUpDown
         {
-            Width = 110,
             Minimum = 1,
             Maximum = 100000,
             Value = 5,
-            Font = Theme.BodyLarge,
-            BorderStyle = BorderStyle.FixedSingle,
-            Margin = new Padding(0, 0, 8, 0)
+            Width = 110,
+            Margin = new Padding(0, 0, 6, 0)
         };
 
         _unitCombo = new ComboBox
         {
             Width = 90,
             DropDownStyle = ComboBoxStyle.DropDownList,
-            FlatStyle = FlatStyle.Standard,
-            Font = Theme.Body,
-            Margin = new Padding(0, 1, 8, 0)
+            Margin = new Padding(0, 0, 6, 0)
         };
         _unitCombo.Items.AddRange(new object[] { "秒", "分钟", "小时" });
         _unitCombo.SelectedIndex = 1;
 
-        var intervalPanel = new TableLayoutPanel
+        var intervalRow = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 3,
-            RowCount = 1,
-            BackColor = Theme.Surface,
+            WrapContents = false,
+            Dock = DockStyle.Fill,
             Margin = Padding.Empty
         };
-        intervalPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        intervalPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        intervalPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        intervalPanel.Controls.Add(_intervalValue, 0, 0);
-        intervalPanel.Controls.Add(_unitCombo, 1, 0);
-        intervalPanel.Controls.Add(new Label
+        intervalRow.Controls.Add(_intervalValue);
+        intervalRow.Controls.Add(_unitCombo);
+        intervalRow.Controls.Add(new Label
         {
             Text = "执行一次",
             AutoSize = true,
-            Font = Theme.Small,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 8, 0, 0)
-        }, 2, 0);
-        _intervalGroup = CreateFieldGroup("执行间隔", intervalPanel);
-        AddContent(content, _intervalGroup);
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 6, 0, 0)
+        });
+
+        _intervalGroup = CreateInlineGroup("执行间隔", intervalRow);
 
         _dailyPicker = new DateTimePicker
         {
-            Width = 110,
             Format = DateTimePickerFormat.Custom,
             CustomFormat = "HH:mm",
             ShowUpDown = true,
-            Font = Theme.BodyLarge,
-            Margin = new Padding(0, 0, 8, 0)
+            Width = 110,
+            Margin = new Padding(0, 0, 6, 0)
         };
 
-        var dailyPanel = new TableLayoutPanel
+        var dailyRow = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2,
-            RowCount = 1,
-            BackColor = Theme.Surface,
+            WrapContents = false,
+            Dock = DockStyle.Fill,
             Margin = Padding.Empty
         };
-        dailyPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        dailyPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        dailyPanel.Controls.Add(_dailyPicker, 0, 0);
-        dailyPanel.Controls.Add(new Label
+        dailyRow.Controls.Add(_dailyPicker);
+        dailyRow.Controls.Add(new Label
         {
             Text = "每天在此时执行",
             AutoSize = true,
-            Font = Theme.Small,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 8, 0, 0)
-        }, 1, 0);
-        _dailyGroup = CreateFieldGroup("执行时间", dailyPanel);
-        AddContent(content, _dailyGroup);
-
-        _retryCheck = new CheckBox
-        {
-            Text = "失败后自动重试",
-            AutoSize = true,
-            Font = Theme.Body,
-            ForeColor = Theme.Text,
-            Margin = new Padding(0, 4, 24, 4)
-        };
-        _retryCheck.CheckedChanged += (_, _) => UpdateRetryEnabled();
-
-        _retryIntervalValue = new NumericUpDown
-        {
-            Width = 90,
-            Minimum = 1,
-            Maximum = 3600,
-            Value = 5,
-            Font = Theme.BodyLarge,
-            BorderStyle = BorderStyle.FixedSingle,
-            Margin = new Padding(0, 4, 8, 0)
-        };
-
-        var retryRow = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            BackColor = Theme.Surface,
-            Margin = Padding.Empty
-        };
-        retryRow.Controls.Add(_retryCheck);
-        retryRow.Controls.Add(new Label
-        {
-            Text = "重试间隔",
-            AutoSize = true,
-            Font = Theme.SmallBold,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 9, 8, 0)
-        });
-        retryRow.Controls.Add(_retryIntervalValue);
-        retryRow.Controls.Add(new Label
-        {
-            Text = "秒（1–3600）",
-            AutoSize = true,
-            Font = Theme.Small,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 9, 0, 0)
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 6, 0, 0)
         });
 
-        _retryHint = new Label
-        {
-            Text = "进程异常退出、超时或启动失败后，按此间隔自动重试；手动停止会取消待执行的重试。",
-            AutoSize = true,
-            Font = Theme.Small,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 2, 0, 0)
-        };
-
-        var retryPanel = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 1,
-            RowCount = 2,
-            BackColor = Theme.Surface,
-            Margin = Padding.Empty
-        };
-        retryPanel.Controls.Add(retryRow, 0, 0);
-        retryPanel.Controls.Add(_retryHint, 0, 1);
-        AddContent(content, CreateFieldGroup("失败重试", retryPanel));
+        _dailyGroup = CreateInlineGroup("执行时间", dailyRow);
 
         _startupCheck = new CheckBox
         {
             Text = "iCmd 启动时立即运行一次",
             AutoSize = true,
-            Font = Theme.Body,
-            ForeColor = Theme.Text,
-            Margin = new Padding(0, 6, 0, 4)
+            Margin = new Padding(3, 4, 3, 4)
         };
-        AddContent(content, _startupCheck);
 
         _hotkeyBox = new TextBox
         {
-            Width = 210,
+            Width = 180,
             ReadOnly = true,
             ShortcutsEnabled = false,
             TextAlign = HorizontalAlignment.Center,
-            Font = Theme.BodyLarge,
-            BorderStyle = BorderStyle.FixedSingle,
-            BackColor = Theme.Surface,
-            ForeColor = Theme.Text,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(0, 4, 8, 0)
+            Margin = new Padding(0, 0, 6, 0)
         };
         _hotkeyBox.KeyDown += HotkeyBox_KeyDown;
         Ui.SetCueBanner(_hotkeyBox, "未设置");
 
-        var clearHotkey = new ModernButton
-        {
-            Text = "清除",
-            Width = 64,
-            Height = 30,
-            Margin = new Padding(0, 5, 12, 0)
-        };
+        var clearHotkey = Ui.CreateButton("清除");
         clearHotkey.Click += (_, _) =>
         {
             _hotkeyBox.Text = "";
-            SetHotkeyHint("点击输入框后按下组合键，例如 Ctrl+Alt+1", Theme.Muted);
+            SetHotkeyHint("点击输入框后按下组合键，例如 Ctrl+Alt+1");
         };
 
         _hotkeyHint = new Label
         {
             Text = "点击输入框后按下组合键，例如 Ctrl+Alt+1",
             AutoSize = true,
-            Font = Theme.Small,
-            ForeColor = Theme.Muted,
-            Anchor = AnchorStyles.Left,
-            Margin = new Padding(0, 10, 0, 0)
+            ForeColor = SystemColors.GrayText,
+            Dock = DockStyle.Top,
+            Margin = new Padding(0, 4, 0, 0)
         };
+
+        var hotkeyRow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty
+        };
+        hotkeyRow.Controls.Add(_hotkeyBox);
+        hotkeyRow.Controls.Add(clearHotkey);
 
         var hotkeyPanel = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 3,
-            RowCount = 1,
-            BackColor = Theme.Surface,
+            ColumnCount = 1,
+            RowCount = 2,
+            Dock = DockStyle.Fill,
             Margin = Padding.Empty
         };
-        hotkeyPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        hotkeyPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        hotkeyPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        hotkeyPanel.Controls.Add(_hotkeyBox, 0, 0);
-        hotkeyPanel.Controls.Add(clearHotkey, 1, 0);
-        hotkeyPanel.Controls.Add(_hotkeyHint, 2, 0);
-        AddContent(content, CreateFieldGroup("全局快捷键（可选）", hotkeyPanel));
+        hotkeyPanel.Controls.Add(hotkeyRow, 0, 0);
+        hotkeyPanel.Controls.Add(_hotkeyHint, 0, 1);
 
-        AddContent(content, new Panel
-        {
-            Height = 1,
-            Dock = DockStyle.Fill,
-            BackColor = Theme.Border,
-            Margin = new Padding(0, 12, 0, 10)
-        });
+        var table = CreateTable();
+        AddRow(table, "计划方式", _scheduleCombo);
+        AddWide(table, _intervalGroup);
+        AddWide(table, _dailyGroup);
+        AddWide(table, _startupCheck);
+        AddRow(table, "全局快捷键（可选）", hotkeyPanel);
 
-        AddContent(content, new Label
-        {
-            Text = "运行选项",
-            AutoSize = true,
-            Font = Theme.Section,
-            ForeColor = Theme.Text,
-            Margin = new Padding(0, 0, 0, 2)
-        });
+        var group = CreateGroup("执行计划");
+        group.Controls.Add(table);
+        return group;
+    }
 
+    private Control BuildRunOptionsGroup()
+    {
         _headlessRadio = new RadioButton
         {
             Text = "无头（隐藏窗口）",
             AutoSize = true,
             Checked = true,
-            Font = Theme.Body,
-            ForeColor = Theme.Text,
-            Margin = new Padding(0, 4, 20, 4)
+            Margin = new Padding(3, 4, 18, 4)
         };
         _headedRadio = new RadioButton
         {
             Text = "有头（显示程序窗口）",
             AutoSize = true,
-            Font = Theme.Body,
-            ForeColor = Theme.Text,
-            Margin = new Padding(0, 4, 0, 4)
+            Margin = new Padding(3, 4, 3, 4)
         };
         _headlessRadio.CheckedChanged += (_, _) => UpdateRunMode();
         _headedRadio.CheckedChanged += (_, _) => UpdateRunMode();
 
-        var modeFlow = new FlowLayoutPanel
+        var modeRow = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
-            BackColor = Theme.Surface,
+            Dock = DockStyle.Fill,
             Margin = Padding.Empty
         };
-        modeFlow.Controls.Add(_headlessRadio);
-        modeFlow.Controls.Add(_headedRadio);
+        modeRow.Controls.Add(_headlessRadio);
+        modeRow.Controls.Add(_headedRadio);
 
         _modeHint = new Label
         {
             Text = "无头：不显示窗口，可把输出写入日志；有头：显示程序窗口，不捕获输出。",
             AutoSize = true,
-            Font = Theme.Small,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 2, 0, 0)
-        };
-
-        var modePanel = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 1,
-            RowCount = 2,
-            BackColor = Theme.Surface,
-            Margin = Padding.Empty
-        };
-        modePanel.Controls.Add(modeFlow, 0, 0);
-        modePanel.Controls.Add(_modeHint, 0, 1);
-        AddContent(content, CreateFieldGroup("运行方式", modePanel));
-
-        var checks = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            WrapContents = true,
-            FlowDirection = FlowDirection.LeftToRight,
-            BackColor = Theme.Surface,
-            Margin = new Padding(0, 0, 0, 4)
+            ForeColor = SystemColors.GrayText,
+            Margin = new Padding(3, 2, 3, 4)
         };
 
         _enabledCheck = new CheckBox
         {
             Text = "启用任务",
             AutoSize = true,
-            Font = Theme.Body,
-            ForeColor = Theme.Text,
-            Margin = new Padding(0, 4, 24, 4)
+            Margin = new Padding(3, 4, 24, 4)
         };
         _captureCheck = new CheckBox
         {
             Text = "记录输出日志",
             AutoSize = true,
-            Font = Theme.Body,
-            ForeColor = Theme.Text,
-            Margin = new Padding(0, 4, 0, 4)
+            Margin = new Padding(3, 4, 3, 4)
         };
         _captureCheck.CheckedChanged += (_, _) => UpdateEncodingEnabled();
-        checks.Controls.Add(_enabledCheck);
-        checks.Controls.Add(_captureCheck);
-        AddContent(content, checks);
 
-        var multiRow = new FlowLayoutPanel
+        var checksRow = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
-            BackColor = Theme.Surface,
+            Dock = DockStyle.Fill,
             Margin = Padding.Empty
         };
-
-        _multiInstanceCheck = new CheckBox
-        {
-            Text = "允许多实例同时运行",
-            AutoSize = true,
-            Font = Theme.Body,
-            ForeColor = Theme.Text,
-            Margin = new Padding(0, 4, 24, 4)
-        };
-        _multiInstanceCheck.CheckedChanged += (_, _) => UpdateMultiInstanceEnabled();
-
-        _maxInstancesValue = new NumericUpDown
-        {
-            Width = 80,
-            Minimum = 1,
-            Maximum = 99,
-            Value = 3,
-            Font = Theme.BodyLarge,
-            BorderStyle = BorderStyle.FixedSingle,
-            Margin = new Padding(0, 4, 8, 0)
-        };
-
-        multiRow.Controls.Add(_multiInstanceCheck);
-        multiRow.Controls.Add(new Label
-        {
-            Text = "最大实例数",
-            AutoSize = true,
-            Font = Theme.SmallBold,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 9, 8, 0)
-        });
-        multiRow.Controls.Add(_maxInstancesValue);
-        multiRow.Controls.Add(new Label
-        {
-            Text = "（1–99）",
-            AutoSize = true,
-            Font = Theme.Small,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 9, 0, 0)
-        });
-
-        _multiInstanceHint = new Label
-        {
-            Text = "启用后，手动启动、快捷键或计划触发可同时运行多个进程，达到上限后不再启动。",
-            AutoSize = true,
-            Font = Theme.Small,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 2, 0, 0)
-        };
-
-        var multiPanel = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 1,
-            RowCount = 2,
-            BackColor = Theme.Surface,
-            Margin = Padding.Empty
-        };
-        multiPanel.Controls.Add(multiRow, 0, 0);
-        multiPanel.Controls.Add(_multiInstanceHint, 0, 1);
-        AddContent(content, CreateFieldGroup("多实例", multiPanel));
-
-        _notifyCheck = new CheckBox
-        {
-            Text = "任务失败时通知",
-            AutoSize = true,
-            Font = Theme.Body,
-            ForeColor = Theme.Text,
-            Margin = new Padding(0, 4, 0, 4)
-        };
-        _notifyCheck.CheckedChanged += (_, _) => UpdateNotifyHint();
-
-        _notifyHint = new Label
-        {
-            Text = "关闭后仅此任务不弹出失败通知；托盘全局开关关闭时所有任务都不通知。",
-            AutoSize = true,
-            Font = Theme.Small,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 2, 0, 0)
-        };
-
-        var notifyPanel = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 1,
-            RowCount = 2,
-            BackColor = Theme.Surface,
-            Margin = Padding.Empty
-        };
-        notifyPanel.Controls.Add(_notifyCheck, 0, 0);
-        notifyPanel.Controls.Add(_notifyHint, 0, 1);
-        AddContent(content, CreateFieldGroup("通知", notifyPanel));
-
-        var optionsRow = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 7,
-            RowCount = 1,
-            BackColor = Theme.Surface,
-            Margin = new Padding(0, 2, 0, 0)
-        };
-        optionsRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        optionsRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        optionsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        optionsRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        optionsRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        optionsRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        optionsRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        optionsRow.Controls.Add(new Label
-        {
-            Text = "日志编码",
-            AutoSize = true,
-            Font = Theme.SmallBold,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 8, 8, 0)
-        }, 0, 0);
+        checksRow.Controls.Add(_enabledCheck);
+        checksRow.Controls.Add(_captureCheck);
 
         _encodingCombo = new ComboBox
         {
-            Width = 170,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            FlatStyle = FlatStyle.Standard,
-            Font = Theme.Body,
-            Margin = new Padding(0, 4, 0, 0)
+            Dock = DockStyle.Fill,
+            DropDownStyle = ComboBoxStyle.DropDownList
         };
         _encodingCombo.Items.AddRange(new object[]
         {
@@ -672,124 +371,307 @@ public sealed class TaskEditorForm : Form
             new EncodingChoice("GB18030 / GBK（中文控制台）", OutputEncodingKinds.Gb18030),
             new EncodingChoice("系统 ANSI", OutputEncodingKinds.System)
         });
-        optionsRow.Controls.Add(_encodingCombo, 1, 0);
-
-        optionsRow.Controls.Add(new Label
-        {
-            Text = "超时停止",
-            AutoSize = true,
-            Font = Theme.SmallBold,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 8, 8, 0)
-        }, 3, 0);
 
         _timeoutValue = new NumericUpDown
         {
-            Width = 80,
             Minimum = 0,
             Maximum = 10080,
             Value = 0,
-            Font = Theme.BodyLarge,
-            BorderStyle = BorderStyle.FixedSingle,
-            Margin = new Padding(0, 4, 6, 0)
+            Width = 90,
+            Margin = new Padding(0, 0, 6, 0)
         };
-        optionsRow.Controls.Add(_timeoutValue, 4, 0);
 
-        optionsRow.Controls.Add(new Label
+        var timeoutRow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty
+        };
+        timeoutRow.Controls.Add(_timeoutValue);
+        timeoutRow.Controls.Add(new Label
         {
             Text = "分钟（0 = 不限制）",
             AutoSize = true,
-            Font = Theme.Small,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 8, 0, 0)
-        }, 5, 0);
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 6, 0, 0)
+        });
 
-        AddContent(content, optionsRow);
+        var table = CreateTable();
+        AddRow(table, "运行方式", modeRow);
+        AddWide(table, _modeHint);
+        AddWide(table, checksRow);
+        AddRow(table, "日志编码", _encodingCombo);
+        AddRow(table, "超时停止", timeoutRow);
 
-        _errorLabel = new Label
+        var group = CreateGroup("运行选项");
+        group.Controls.Add(table);
+        return group;
+    }
+
+    private Control BuildRetryGroup()
+    {
+        _retryCheck = new CheckBox
+        {
+            Text = "失败后自动重试",
+            AutoSize = true,
+            Margin = new Padding(3, 4, 24, 4)
+        };
+        _retryCheck.CheckedChanged += (_, _) => UpdateRetryEnabled();
+
+        _retryIntervalValue = new NumericUpDown
+        {
+            Minimum = 1,
+            Maximum = 3600,
+            Value = 5,
+            Width = 90,
+            Margin = new Padding(0, 4, 6, 4)
+        };
+
+        var retryRow = new FlowLayoutPanel
         {
             AutoSize = true,
-            Visible = false,
-            Font = Theme.Small,
-            ForeColor = Theme.Danger,
-            Margin = new Padding(0, 8, 0, 0)
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty
         };
-        AddContent(content, _errorLabel);
+        retryRow.Controls.Add(_retryCheck);
+        retryRow.Controls.Add(new Label
+        {
+            Text = "重试间隔",
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 8, 6, 0)
+        });
+        retryRow.Controls.Add(_retryIntervalValue);
+        retryRow.Controls.Add(new Label
+        {
+            Text = "秒（1–3600）",
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 8, 0, 0)
+        });
 
-        card.Controls.Add(content);
-        return card;
+        _retryHint = new Label
+        {
+            Text = "进程异常退出、超时或启动失败后，按此间隔自动重试；手动停止会取消待执行的重试。",
+            AutoSize = true,
+            ForeColor = SystemColors.GrayText,
+            Margin = new Padding(3, 2, 3, 4)
+        };
+
+        var table = CreateTable();
+        AddWide(table, retryRow);
+        AddWide(table, _retryHint);
+
+        var group = CreateGroup("失败重试");
+        group.Controls.Add(table);
+        return group;
+    }
+
+    private Control BuildMultiInstanceGroup()
+    {
+        _multiInstanceCheck = new CheckBox
+        {
+            Text = "允许多实例同时运行",
+            AutoSize = true,
+            Margin = new Padding(3, 4, 24, 4)
+        };
+        _multiInstanceCheck.CheckedChanged += (_, _) => UpdateMultiInstanceEnabled();
+
+        _maxInstancesValue = new NumericUpDown
+        {
+            Minimum = 1,
+            Maximum = 99,
+            Value = 3,
+            Width = 80,
+            Margin = new Padding(0, 4, 6, 4)
+        };
+
+        var multiRow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty
+        };
+        multiRow.Controls.Add(_multiInstanceCheck);
+        multiRow.Controls.Add(new Label
+        {
+            Text = "最大实例数",
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 8, 6, 0)
+        });
+        multiRow.Controls.Add(_maxInstancesValue);
+        multiRow.Controls.Add(new Label
+        {
+            Text = "（1–99）",
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 8, 0, 0)
+        });
+
+        _multiInstanceHint = new Label
+        {
+            Text = "启用后，手动启动、快捷键或计划触发可同时运行多个进程，达到上限后不再启动。",
+            AutoSize = true,
+            ForeColor = SystemColors.GrayText,
+            Margin = new Padding(3, 2, 3, 4)
+        };
+
+        var table = CreateTable();
+        AddWide(table, multiRow);
+        AddWide(table, _multiInstanceHint);
+
+        var group = CreateGroup("多实例");
+        group.Controls.Add(table);
+        return group;
+    }
+
+    private Control BuildNotifyGroup()
+    {
+        _notifyCheck = new CheckBox
+        {
+            Text = "任务失败时通知",
+            AutoSize = true,
+            Margin = new Padding(3, 4, 3, 4)
+        };
+        _notifyCheck.CheckedChanged += (_, _) => UpdateNotifyHint();
+
+        _notifyHint = new Label
+        {
+            Text = "关闭后仅此任务不弹出失败通知；托盘全局开关关闭时所有任务都不通知。",
+            AutoSize = true,
+            ForeColor = SystemColors.GrayText,
+            Margin = new Padding(3, 2, 3, 4)
+        };
+
+        var table = CreateTable();
+        AddWide(table, _notifyCheck);
+        AddWide(table, _notifyHint);
+
+        var group = CreateGroup("通知");
+        group.Controls.Add(table);
+        return group;
     }
 
     private Control BuildFooter()
     {
-        var footer = new TableLayoutPanel
+        var footer = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            BackColor = Theme.Background,
-            Margin = Padding.Empty,
-            Padding = new Padding(0, 8, 0, 0)
-        };
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        var buttons = new FlowLayoutPanel
-        {
+            FlowDirection = FlowDirection.RightToLeft,
             AutoSize = true,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            Anchor = AnchorStyles.Right,
-            BackColor = Theme.Background,
-            Margin = Padding.Empty
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = Padding.Empty,
+            Padding = new Padding(0, 8, 0, 10)
         };
 
-        var cancel = new ModernButton
-        {
-            Text = "取消",
-            Width = 84,
-            Height = 36,
-            Margin = new Padding(0, 0, 8, 0)
-        };
+        _saveButton = Ui.CreateButton("保存");
+        _saveButton.Margin = new Padding(8, 0, 0, 0);
+        _saveButton.Click += (_, _) => SaveTask();
+
+        var cancel = Ui.CreateButton("取消");
         cancel.Click += (_, _) =>
         {
             DialogResult = DialogResult.Cancel;
             Close();
         };
 
-        _saveButton = new ModernButton
-        {
-            Text = "保存",
-            Primary = true,
-            Width = 96,
-            Height = 36,
-            Margin = Padding.Empty
-        };
-        _saveButton.Click += (_, _) => SaveTask();
-
-        buttons.Controls.Add(cancel);
-        buttons.Controls.Add(_saveButton);
-        footer.Controls.Add(buttons, 1, 0);
+        footer.Controls.Add(_saveButton);
+        footer.Controls.Add(cancel);
 
         AcceptButton = _saveButton;
         CancelButton = cancel;
         return footer;
     }
 
-    private static TextBox CreateTextBox()
+    private static GroupBox CreateGroup(string title)
     {
-        return new TextBox
+        return new GroupBox
         {
-            Dock = DockStyle.Fill,
-            Font = Theme.BodyLarge,
-            BorderStyle = BorderStyle.FixedSingle,
-            BackColor = Theme.Surface,
-            ForeColor = Theme.Text,
-            Margin = new Padding(0, 0, 0, 2)
+            Text = title,
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(8, 6, 8, 10),
+            Margin = new Padding(0, 0, 0, 10)
         };
     }
 
-    private Control CreateBrowseRow(TextBox textBox, string buttonText, EventHandler onClick)
+    private static TableLayoutPanel CreateTable()
+    {
+        var table = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        return table;
+    }
+
+    private static TableLayoutPanel CreateInlineGroup(string label, Control control)
+    {
+        var group = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        group.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        group.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        group.Controls.Add(new Label
+        {
+            Text = label,
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(3, 6, 10, 6)
+        }, 0, 0);
+        group.Controls.Add(control, 1, 0);
+        return group;
+    }
+
+    private static void AddRow(TableLayoutPanel table, string label, Control control)
+    {
+        var row = table.RowCount;
+        table.RowCount = row + 1;
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        table.Controls.Add(new Label
+        {
+            Text = label,
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(3, 6, 10, 6)
+        }, 0, row);
+        control.Dock = DockStyle.Fill;
+        control.Margin = new Padding(3, 4, 3, 4);
+        table.Controls.Add(control, 1, row);
+    }
+
+    private static void AddWide(TableLayoutPanel table, Control control)
+    {
+        var row = table.RowCount;
+        table.RowCount = row + 1;
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        control.Margin = new Padding(3, 3, 3, 3);
+        control.Dock = control is Label ? DockStyle.Top : DockStyle.Fill;
+        table.Controls.Add(control, 0, row);
+        table.SetColumnSpan(control, 2);
+    }
+
+    private static Control CreateBrowseRow(TextBox textBox, string buttonText, EventHandler onClick)
     {
         var row = new TableLayoutPanel
         {
@@ -797,68 +679,28 @@ public sealed class TaskEditorForm : Form
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 2,
-            RowCount = 1,
-            BackColor = Theme.Surface,
             Margin = Padding.Empty
         };
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        textBox.Dock = DockStyle.Fill;
+        textBox.Margin = new Padding(0, 0, 6, 0);
         row.Controls.Add(textBox, 0, 0);
 
-        var button = new ModernButton
-        {
-            Text = buttonText,
-            Width = 76,
-            Height = 30,
-            Margin = new Padding(8, 1, 0, 0)
-        };
+        var button = Ui.CreateButton(buttonText);
         button.Click += onClick;
         row.Controls.Add(button, 1, 0);
-
         return row;
     }
 
-    private void AddField(TableLayoutPanel table, string label, Control control)
+    private static TextBox CreateTextBox()
     {
-        AddContent(table, CreateFieldGroup(label, control));
-    }
-
-    private void AddContent(TableLayoutPanel table, Control control)
-    {
-        table.RowCount = _contentRow + 1;
-        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        table.Controls.Add(control, 0, _contentRow);
-        _contentRow++;
-    }
-
-    private TableLayoutPanel CreateFieldGroup(string label, Control control)
-    {
-        var group = new TableLayoutPanel
+        return new TextBox
         {
             Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 1,
-            RowCount = 2,
-            BackColor = Theme.Surface,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty
+            Margin = Padding.Empty
         };
-        group.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-
-        group.Controls.Add(new Label
-        {
-            Text = label,
-            AutoSize = true,
-            Font = Theme.SmallBold,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 7, 0, 3)
-        }, 0, 0);
-
-        control.Dock = DockStyle.Fill;
-        control.Margin = new Padding(0, 0, 0, 2);
-        group.Controls.Add(control, 0, 1);
-        return group;
     }
 
     private void LoadValues()
@@ -890,7 +732,7 @@ public sealed class TaskEditorForm : Form
             ? ""
             : Hotkeys.Normalize(_source.Hotkey);
         if (_hotkeyBox.Text.Length > 0)
-            SetHotkeyHint("按 Backspace 或点击“清除”可移除", Theme.Muted);
+            SetHotkeyHint("按 Backspace 或点击“清除”可移除");
 
         _scheduleCombo.SelectedIndex = (int)_source.Schedule;
 
@@ -976,8 +818,8 @@ public sealed class TaskEditorForm : Form
         if (_multiInstanceHint != null)
         {
             _multiInstanceHint.ForeColor = _multiInstanceCheck.Checked
-                ? Theme.Success
-                : Theme.Muted;
+                ? SystemColors.ControlText
+                : SystemColors.GrayText;
         }
     }
 
@@ -988,7 +830,9 @@ public sealed class TaskEditorForm : Form
         _retryIntervalValue.Enabled = _retryCheck.Checked;
         if (_retryHint != null)
         {
-            _retryHint.ForeColor = _retryCheck.Checked ? Theme.Success : Theme.Muted;
+            _retryHint.ForeColor = _retryCheck.Checked
+                ? SystemColors.ControlText
+                : SystemColors.GrayText;
         }
     }
 
@@ -996,7 +840,9 @@ public sealed class TaskEditorForm : Form
     {
         if (_notifyHint == null) return;
 
-        _notifyHint.ForeColor = _notifyCheck.Checked ? Theme.Muted : Theme.Warning;
+        _notifyHint.ForeColor = _notifyCheck.Checked
+            ? SystemColors.GrayText
+            : SystemColors.ControlText;
     }
 
     private void HotkeyBox_KeyDown(object? sender, KeyEventArgs e)
@@ -1007,7 +853,7 @@ public sealed class TaskEditorForm : Form
         if (e.KeyCode is Keys.Back or Keys.Delete)
         {
             _hotkeyBox.Text = "";
-            SetHotkeyHint("点击输入框后按下组合键，例如 Ctrl+Alt+1", Theme.Muted);
+            SetHotkeyHint("点击输入框后按下组合键，例如 Ctrl+Alt+1");
             return;
         }
 
@@ -1015,21 +861,21 @@ public sealed class TaskEditorForm : Form
 
         if (!Hotkeys.TryCapture(e.KeyData, out var hotkey, out var error))
         {
-            SetHotkeyHint(error, Theme.Danger);
+            SetHotkeyHint(error, error: true);
             return;
         }
 
         _hotkeyBox.Text = hotkey;
         if (_usedHotkeys.Contains(hotkey))
-            SetHotkeyHint($"快捷键 {hotkey} 已被其他任务使用", Theme.Danger);
+            SetHotkeyHint($"快捷键 {hotkey} 已被其他任务使用", error: true);
         else
-            SetHotkeyHint("按 Backspace 或点击“清除”可移除", Theme.Success);
+            SetHotkeyHint("按 Backspace 或点击“清除”可移除");
     }
 
-    private void SetHotkeyHint(string text, Color color)
+    private void SetHotkeyHint(string text, bool error = false)
     {
         _hotkeyHint.Text = text;
-        _hotkeyHint.ForeColor = color;
+        _hotkeyHint.ForeColor = error ? Color.Red : SystemColors.GrayText;
     }
 
     private static HashSet<string> BuildUsedHotkeys(IEnumerable<string>? values)
@@ -1191,6 +1037,8 @@ public sealed class TaskEditorForm : Form
     {
         _errorLabel.Text = message;
         _errorLabel.Visible = true;
+        if (_errorLabel.Parent?.Parent is ScrollableControl scroll)
+            scroll.ScrollControlIntoView(_errorLabel);
     }
 
     private sealed class EncodingChoice
