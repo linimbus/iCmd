@@ -68,6 +68,15 @@ public sealed class TaskDefinition
     public string LastError { get; set; } = "";
     public DateTime? NextRunTime { get; set; }
 
+    /// <summary>任务执行前是否发送通知。</summary>
+    public bool NotifyBeforeRun { get; set; }
+
+    /// <summary>执行前通知的级别。</summary>
+    public NotificationLevel BeforeRunNotifyLevel { get; set; } = NotificationLevel.Normal;
+
+    /// <summary>执行前通知的内容；为空时使用默认文案。</summary>
+    public string BeforeRunNotifyMessage { get; set; } = "";
+
     [JsonIgnore]
     public string DisplayCommand => string.IsNullOrWhiteSpace(Arguments)
         ? FileName
@@ -76,13 +85,13 @@ public sealed class TaskDefinition
     [JsonIgnore]
     public string ScheduleText => Schedule switch
     {
-        ScheduleKind.Interval => $"每 {FormatInterval(IntervalSeconds)}",
-        ScheduleKind.Daily => $"每天 {DailyTime}",
-        _ => "手动运行"
+        ScheduleKind.Interval => Loc.F("每 {0}", FormatInterval(IntervalSeconds)),
+        ScheduleKind.Daily => Loc.F("每天 {0}", DailyTime),
+        _ => Loc.T("手动运行")
     };
 
     [JsonIgnore]
-    public string ModeText => Headless ? "无头" : "有头";
+    public string ModeText => Headless ? Loc.T("无头") : Loc.T("有头");
 
     [JsonIgnore]
     public int EffectiveMaxInstances => AllowMultipleInstances ? Math.Clamp(MaxInstances, 1, 99) : 1;
@@ -92,18 +101,19 @@ public sealed class TaskDefinition
     public static string FormatInterval(int seconds)
     {
         if (seconds <= 0) seconds = 1;
-        if (seconds % 3600 == 0) return $"{seconds / 3600} 小时";
-        if (seconds % 60 == 0) return $"{seconds / 60} 分钟";
-        return $"{seconds} 秒";
+        if (seconds % 3600 == 0) return Loc.F("{0} 小时", seconds / 3600);
+        if (seconds % 60 == 0) return Loc.F("{0} 分钟", seconds / 60);
+        return Loc.F("{0} 秒", seconds);
     }
 
     public static string FormatDuration(long milliseconds)
     {
         if (milliseconds < 0) milliseconds = 0;
         var span = TimeSpan.FromMilliseconds(milliseconds);
-        if (span.TotalSeconds < 60) return $"{span.TotalSeconds:0.0} 秒";
-        if (span.TotalMinutes < 60) return $"{(int)span.TotalMinutes} 分 {span.Seconds} 秒";
-        return $"{(int)span.TotalHours} 时 {span.Minutes} 分";
+        if (span.TotalSeconds < 60) return Loc.F("{0} 秒", span.TotalSeconds.ToString("0.0"));
+        if (span.TotalMinutes < 60)
+            return Loc.F("{0} 分 {1} 秒", (int)span.TotalMinutes, span.Seconds);
+        return Loc.F("{0} 时 {1} 分", (int)span.TotalHours, span.Minutes);
     }
 
     public static bool TryParseDailyTime(string? value, out TimeSpan time)

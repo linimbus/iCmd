@@ -17,7 +17,7 @@ public sealed class NotificationsForm : Form
     {
         _service = service;
 
-        Text = "通知记录";
+        Text = Loc.T("通知记录");
         Icon = AppIcons.Large;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
@@ -58,36 +58,47 @@ public sealed class NotificationsForm : Form
         };
         filters.Controls.Add(new Label
         {
-            Text = "级别",
+            Text = Loc.T("级别"),
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new Padding(3, 8, 6, 0)
         });
 
+        var levelItems = new object[]
+        {
+            Loc.T("全部级别"),
+            NotificationLevels.DisplayName(NotificationLevel.Minor),
+            NotificationLevels.DisplayName(NotificationLevel.Normal),
+            NotificationLevels.DisplayName(NotificationLevel.Urgent)
+        };
+        var levelWidth = levelItems
+            .Select(x => TextRenderer.MeasureText(x.ToString() ?? "", Theme.Body).Width)
+            .DefaultIfEmpty(80)
+            .Max() + 48;
         _filter = new ComboBox
         {
-            Width = 132,
+            Width = Math.Max(132, levelWidth),
             DropDownStyle = ComboBoxStyle.DropDownList,
             Margin = new Padding(0, 4, 10, 0)
         };
-        _filter.Items.AddRange(new object[] { "全部级别", "次要", "普通", "紧急" });
+        _filter.Items.AddRange(levelItems);
         _filter.SelectedIndex = 0;
         _filter.SelectedIndexChanged += (_, _) => Populate();
         filters.Controls.Add(_filter);
 
-        var refresh = Ui.CreateButton("刷新", 88);
+        var refresh = Ui.CreateButton(Loc.T("刷新"), 88);
         refresh.Margin = new Padding(0, 4, 8, 0);
         refresh.Click += (_, _) => Populate();
         filters.Controls.Add(refresh);
 
-        var clear = Ui.CreateButton("清空记录", 96);
+        var clear = Ui.CreateButton(Loc.T("清空记录"), 96);
         clear.Margin = new Padding(0, 4, 0, 0);
         clear.Click += (_, _) => ClearHistory();
         filters.Controls.Add(clear);
 
         toolbar.Controls.Add(filters, 0, 0);
 
-        _close = Ui.CreateButton("关闭", 88);
+        _close = Ui.CreateButton(Loc.T("关闭"), 88);
         _close.Margin = new Padding(8, 4, 0, 0);
         _close.Click += (_, _) => Close();
         var closePanel = new FlowLayoutPanel
@@ -112,12 +123,12 @@ public sealed class NotificationsForm : Form
             BorderStyle = BorderStyle.FixedSingle,
             Margin = new Padding(0, 0, 0, 8)
         };
-        _list.Columns.Add("时间", 160);
-        _list.Columns.Add("级别", 60);
-        _list.Columns.Add("标题", 140);
-        _list.Columns.Add("内容", 246);
-        _list.Columns.Add("来源", 56);
-        _list.Columns.Add("状态", 104);
+        _list.Columns.Add(Loc.T("时间"), 160);
+        _list.Columns.Add(Loc.T("级别"), 60);
+        _list.Columns.Add(Loc.T("标题"), 140);
+        _list.Columns.Add(Loc.T("内容"), 246);
+        _list.Columns.Add(Loc.T("来源"), 56);
+        _list.Columns.Add(Loc.T("状态"), 104);
         _list.Resize += (_, _) => LayoutColumns();
         _list.SelectedIndexChanged += (_, _) => ShowSelectedDetail();
 
@@ -220,7 +231,7 @@ public sealed class NotificationsForm : Form
                 item.SubItems.Add(record.Title);
                 item.SubItems.Add(SingleLine(record.Message));
                 item.SubItems.Add(record.Source);
-                item.SubItems.Add(record.Shown ? "已显示" : "未显示");
+                item.SubItems.Add(record.Shown ? Loc.T("已显示") : Loc.T("未显示"));
                 _list.Items.Add(item);
             }
         }
@@ -232,7 +243,7 @@ public sealed class NotificationsForm : Form
         if (_list.Items.Count > 0)
             _list.Items[0].Selected = true;
         else
-            _detail.Text = "暂无通知记录。";
+            _detail.Text = Loc.T("暂无通知记录。");
     }
 
     private void ShowSelectedDetail()
@@ -244,13 +255,13 @@ public sealed class NotificationsForm : Form
             return;
         }
 
-        var status = record.Shown ? "已显示" : "未显示";
+        var status = record.Shown ? Loc.T("已显示") : Loc.T("未显示");
         if (!string.IsNullOrWhiteSpace(record.Note))
             status += "（" + record.Note + "）";
 
         _detail.Text =
             $"{record.Time:yyyy-MM-dd HH:mm:ss}  [{NotificationLevels.DisplayName(record.Level)}]  {record.Title}\r\n" +
-            $"来源：{record.Source}    状态：{status}\r\n" +
+            Loc.F("来源：{0}    状态：{1}", record.Source, status) + "\r\n" +
             new string('-', 60) + "\r\n" +
             record.Message;
     }
@@ -261,8 +272,8 @@ public sealed class NotificationsForm : Form
 
         var answer = MessageBox.Show(
             this,
-            "确定要清空全部通知记录吗？",
-            "清空通知记录",
+            Loc.T("确定要清空全部通知记录吗？"),
+            Loc.T("清空通知记录"),
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button2);

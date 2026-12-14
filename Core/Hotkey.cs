@@ -18,14 +18,14 @@ public static class Hotkeys
 
         if (string.IsNullOrWhiteSpace(text))
         {
-            error = "快捷键为空";
+            error = Loc.T("快捷键为空");
             return false;
         }
 
         var parts = text.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length == 0)
         {
-            error = "快捷键格式无效";
+            error = Loc.T("快捷键格式无效");
             return false;
         }
 
@@ -48,26 +48,26 @@ public static class Hotkeys
                     modifiers |= ModWin;
                     break;
                 default:
-                    error = $"未知的修饰键：{parts[i]}";
+                    error = Loc.F("未知的修饰键：{0}", parts[i]);
                     return false;
             }
         }
 
         if (!TryParseKey(parts[^1], out var key) || key == Keys.None)
         {
-            error = $"无法识别的按键：{parts[^1]}";
+            error = Loc.F("无法识别的按键：{0}", parts[^1]);
             return false;
         }
 
         if (IsModifierKey(key))
         {
-            error = "快捷键需要包含一个普通按键";
+            error = Loc.T("快捷键需要包含一个普通按键");
             return false;
         }
 
         if ((modifiers & (ModControl | ModAlt | ModShift | ModWin)) == 0 && !IsFunctionKey(key))
         {
-            error = "快捷键至少需要一个修饰键（Ctrl/Alt/Shift/Win），或使用 F1–F24";
+            error = Loc.T("快捷键至少需要一个修饰键（Ctrl/Alt/Shift/Win），或使用 F1–F24");
             return false;
         }
 
@@ -83,19 +83,19 @@ public static class Hotkeys
         var key = keyData & Keys.KeyCode;
         if (key == Keys.None)
         {
-            error = "请按下组合键";
+            error = Loc.T("请按下组合键");
             return false;
         }
 
         if (IsModifierKey(key))
         {
-            error = "请按下包含修饰键的组合";
+            error = Loc.T("请按下包含修饰键的组合");
             return false;
         }
 
         if (key is Keys.Escape or Keys.Tab or Keys.Back)
         {
-            error = "该按键不能用作快捷键";
+            error = Loc.T("该按键不能用作快捷键");
             return false;
         }
 
@@ -106,7 +106,7 @@ public static class Hotkeys
 
         if (modifiers == 0 && !IsFunctionKey(key))
         {
-            error = "快捷键至少需要一个修饰键（Ctrl/Alt/Shift），或使用 F1–F24";
+            error = Loc.T("快捷键至少需要一个修饰键（Ctrl/Alt/Shift），或使用 F1–F24");
             return false;
         }
 

@@ -32,6 +32,10 @@ public sealed class TaskEditorForm : Form
     private CheckBox _notifyCheck = null!;
     private CheckBox _successNotifyCheck = null!;
     private Label _notifyHint = null!;
+    private CheckBox _beforeNotifyCheck = null!;
+    private ComboBox _beforeNotifyLevel = null!;
+    private TextBox _beforeNotifyMessage = null!;
+    private Label _beforeNotifyHint = null!;
     private TableLayoutPanel _intervalGroup = null!;
     private TableLayoutPanel _dailyGroup = null!;
     private Label _errorLabel = null!;
@@ -51,15 +55,16 @@ public sealed class TaskEditorForm : Form
         _isNew = existing == null;
         _usedHotkeys = BuildUsedHotkeys(usedHotkeys);
 
-        Text = _isNew ? "添加任务" : "编辑任务";
+        Text = Loc.T(_isNew ? "添加任务" : "编辑任务");
         Icon = AppIcons.Large;
+        Font = Theme.Body;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.Sizable;
         MinimizeBox = false;
         MaximizeBox = false;
-        ClientSize = new Size(640, 660);
-        MinimumSize = new Size(560, 540);
+        ClientSize = new Size(680, 680);
+        MinimumSize = new Size(580, 540);
 
         BuildUi();
         LoadValues();
@@ -113,6 +118,7 @@ public sealed class TaskEditorForm : Form
         AddContent(BuildRetryGroup());
         AddContent(BuildMultiInstanceGroup());
         AddContent(BuildNotifyGroup());
+        AddContent(BuildBeforeNotifyGroup());
 
         _errorLabel = new Label
         {
@@ -144,12 +150,14 @@ public sealed class TaskEditorForm : Form
         _dirBox = CreateTextBox();
 
         var table = CreateTable();
-        AddRow(table, "任务名称", _nameBox);
-        AddRow(table, "命令 / 可执行文件", CreateBrowseRow(_fileBox, "浏览…", BrowseFile));
-        AddRow(table, "命令参数", _argsBox);
-        AddRow(table, "工作目录", CreateBrowseRow(_dirBox, "选择…", BrowseDirectory));
+        AddRow(table, Loc.T("任务名称"), _nameBox);
+        AddRow(table, Loc.T("命令 / 可执行文件"),
+            CreateBrowseRow(_fileBox, Loc.T("浏览…"), BrowseFile));
+        AddRow(table, Loc.T("命令参数"), _argsBox);
+        AddRow(table, Loc.T("工作目录"),
+            CreateBrowseRow(_dirBox, Loc.T("选择…"), BrowseDirectory));
 
-        var group = CreateGroup("基本");
+        var group = CreateGroup(Loc.T("基本"));
         group.Controls.Add(table);
         return group;
     }
@@ -161,7 +169,10 @@ public sealed class TaskEditorForm : Form
             Dock = DockStyle.Fill,
             DropDownStyle = ComboBoxStyle.DropDownList
         };
-        _scheduleCombo.Items.AddRange(new object[] { "手动运行", "固定间隔", "每天定时" });
+        _scheduleCombo.Items.AddRange(new object[]
+        {
+            Loc.T("手动运行"), Loc.T("固定间隔"), Loc.T("每天定时")
+        });
         _scheduleCombo.SelectedIndexChanged += (_, _) => UpdateScheduleVisibility();
 
         _intervalValue = new NumericUpDown
@@ -179,7 +190,10 @@ public sealed class TaskEditorForm : Form
             DropDownStyle = ComboBoxStyle.DropDownList,
             Margin = new Padding(0, 0, 6, 0)
         };
-        _unitCombo.Items.AddRange(new object[] { "秒", "分钟", "小时" });
+        _unitCombo.Items.AddRange(new object[]
+        {
+            Loc.T("秒"), Loc.T("分钟"), Loc.T("小时")
+        });
         _unitCombo.SelectedIndex = 1;
 
         var intervalRow = new FlowLayoutPanel
@@ -194,13 +208,13 @@ public sealed class TaskEditorForm : Form
         intervalRow.Controls.Add(_unitCombo);
         intervalRow.Controls.Add(new Label
         {
-            Text = "执行一次",
+            Text = Loc.T("执行一次"),
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new Padding(0, 6, 0, 0)
         });
 
-        _intervalGroup = CreateInlineGroup("执行间隔", intervalRow);
+        _intervalGroup = CreateInlineGroup(Loc.T("执行间隔"), intervalRow);
 
         _dailyPicker = new DateTimePicker
         {
@@ -222,17 +236,17 @@ public sealed class TaskEditorForm : Form
         dailyRow.Controls.Add(_dailyPicker);
         dailyRow.Controls.Add(new Label
         {
-            Text = "每天在此时执行",
+            Text = Loc.T("每天在此时执行"),
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new Padding(0, 6, 0, 0)
         });
 
-        _dailyGroup = CreateInlineGroup("执行时间", dailyRow);
+        _dailyGroup = CreateInlineGroup(Loc.T("执行时间"), dailyRow);
 
         _startupCheck = new CheckBox
         {
-            Text = "iCmd 启动时立即运行一次",
+            Text = Loc.T("iCmd 启动时立即运行一次"),
             AutoSize = true,
             Margin = new Padding(3, 4, 3, 4)
         };
@@ -246,18 +260,18 @@ public sealed class TaskEditorForm : Form
             Margin = new Padding(0, 0, 6, 0)
         };
         _hotkeyBox.KeyDown += HotkeyBox_KeyDown;
-        Ui.SetCueBanner(_hotkeyBox, "未设置");
+        Ui.SetCueBanner(_hotkeyBox, Loc.T("未设置"));
 
-        var clearHotkey = Ui.CreateButton("清除");
+        var clearHotkey = Ui.CreateButton(Loc.T("清除"));
         clearHotkey.Click += (_, _) =>
         {
             _hotkeyBox.Text = "";
-            SetHotkeyHint("点击输入框后按下组合键，例如 Ctrl+Alt+1");
+            SetHotkeyHint(Loc.T("点击输入框后按下组合键，例如 Ctrl+Alt+1"));
         };
 
         _hotkeyHint = new Label
         {
-            Text = "点击输入框后按下组合键，例如 Ctrl+Alt+1",
+            Text = Loc.T("点击输入框后按下组合键，例如 Ctrl+Alt+1"),
             AutoSize = true,
             ForeColor = SystemColors.GrayText,
             Dock = DockStyle.Top,
@@ -288,13 +302,13 @@ public sealed class TaskEditorForm : Form
         hotkeyPanel.Controls.Add(_hotkeyHint, 0, 1);
 
         var table = CreateTable();
-        AddRow(table, "计划方式", _scheduleCombo);
+        AddRow(table, Loc.T("计划方式"), _scheduleCombo);
         AddWide(table, _intervalGroup);
         AddWide(table, _dailyGroup);
         AddWide(table, _startupCheck);
-        AddRow(table, "全局快捷键（可选）", hotkeyPanel);
+        AddRow(table, Loc.T("全局快捷键（可选）"), hotkeyPanel);
 
-        var group = CreateGroup("执行计划");
+        var group = CreateGroup(Loc.T("执行计划"));
         group.Controls.Add(table);
         return group;
     }
@@ -303,14 +317,14 @@ public sealed class TaskEditorForm : Form
     {
         _headlessRadio = new RadioButton
         {
-            Text = "无头（隐藏窗口）",
+            Text = Loc.T("无头（隐藏窗口）"),
             AutoSize = true,
             Checked = true,
             Margin = new Padding(3, 4, 18, 4)
         };
         _headedRadio = new RadioButton
         {
-            Text = "有头（显示程序窗口）",
+            Text = Loc.T("有头（显示程序窗口）"),
             AutoSize = true,
             Margin = new Padding(3, 4, 3, 4)
         };
@@ -330,7 +344,7 @@ public sealed class TaskEditorForm : Form
 
         _modeHint = new Label
         {
-            Text = "无头：不显示窗口，可把输出写入日志；有头：显示程序窗口，不捕获输出。",
+            Text = Loc.T("无头：不显示窗口，可把输出写入日志；有头：显示程序窗口，不捕获输出。"),
             AutoSize = true,
             ForeColor = SystemColors.GrayText,
             Margin = new Padding(3, 2, 3, 4)
@@ -338,13 +352,13 @@ public sealed class TaskEditorForm : Form
 
         _enabledCheck = new CheckBox
         {
-            Text = "启用任务",
+            Text = Loc.T("启用任务"),
             AutoSize = true,
             Margin = new Padding(3, 4, 24, 4)
         };
         _captureCheck = new CheckBox
         {
-            Text = "记录输出日志",
+            Text = Loc.T("记录输出日志"),
             AutoSize = true,
             Margin = new Padding(3, 4, 3, 4)
         };
@@ -369,8 +383,8 @@ public sealed class TaskEditorForm : Form
         _encodingCombo.Items.AddRange(new object[]
         {
             new EncodingChoice("UTF-8", OutputEncodingKinds.Utf8),
-            new EncodingChoice("GB18030 / GBK（中文控制台）", OutputEncodingKinds.Gb18030),
-            new EncodingChoice("系统 ANSI", OutputEncodingKinds.System)
+            new EncodingChoice(Loc.T("GB18030 / GBK（中文控制台）"), OutputEncodingKinds.Gb18030),
+            new EncodingChoice(Loc.T("系统 ANSI"), OutputEncodingKinds.System)
         });
 
         _timeoutValue = new NumericUpDown
@@ -393,20 +407,20 @@ public sealed class TaskEditorForm : Form
         timeoutRow.Controls.Add(_timeoutValue);
         timeoutRow.Controls.Add(new Label
         {
-            Text = "分钟（0 = 不限制）",
+            Text = Loc.T("分钟（0 = 不限制）"),
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new Padding(0, 6, 0, 0)
         });
 
         var table = CreateTable();
-        AddRow(table, "运行方式", modeRow);
+        AddRow(table, Loc.T("运行方式"), modeRow);
         AddWide(table, _modeHint);
         AddWide(table, checksRow);
-        AddRow(table, "日志编码", _encodingCombo);
-        AddRow(table, "超时停止", timeoutRow);
+        AddRow(table, Loc.T("日志编码"), _encodingCombo);
+        AddRow(table, Loc.T("超时停止"), timeoutRow);
 
-        var group = CreateGroup("运行选项");
+        var group = CreateGroup(Loc.T("运行选项"));
         group.Controls.Add(table);
         return group;
     }
@@ -415,7 +429,7 @@ public sealed class TaskEditorForm : Form
     {
         _retryCheck = new CheckBox
         {
-            Text = "失败后自动重试",
+            Text = Loc.T("失败后自动重试"),
             AutoSize = true,
             Margin = new Padding(3, 4, 24, 4)
         };
@@ -441,7 +455,7 @@ public sealed class TaskEditorForm : Form
         retryRow.Controls.Add(_retryCheck);
         retryRow.Controls.Add(new Label
         {
-            Text = "重试间隔",
+            Text = Loc.T("重试间隔"),
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new Padding(0, 8, 6, 0)
@@ -449,7 +463,7 @@ public sealed class TaskEditorForm : Form
         retryRow.Controls.Add(_retryIntervalValue);
         retryRow.Controls.Add(new Label
         {
-            Text = "秒（1–3600）",
+            Text = Loc.T("秒（1–3600）"),
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new Padding(0, 8, 0, 0)
@@ -457,7 +471,7 @@ public sealed class TaskEditorForm : Form
 
         _retryHint = new Label
         {
-            Text = "进程异常退出、超时或启动失败后，按此间隔自动重试；手动停止会取消待执行的重试。",
+            Text = Loc.T("进程异常退出、超时或启动失败后，按此间隔自动重试；手动停止会取消待执行的重试。"),
             AutoSize = true,
             ForeColor = SystemColors.GrayText,
             Margin = new Padding(3, 2, 3, 4)
@@ -467,7 +481,7 @@ public sealed class TaskEditorForm : Form
         AddWide(table, retryRow);
         AddWide(table, _retryHint);
 
-        var group = CreateGroup("失败重试");
+        var group = CreateGroup(Loc.T("失败重试"));
         group.Controls.Add(table);
         return group;
     }
@@ -476,7 +490,7 @@ public sealed class TaskEditorForm : Form
     {
         _multiInstanceCheck = new CheckBox
         {
-            Text = "允许多实例同时运行",
+            Text = Loc.T("允许多实例同时运行"),
             AutoSize = true,
             Margin = new Padding(3, 4, 24, 4)
         };
@@ -502,7 +516,7 @@ public sealed class TaskEditorForm : Form
         multiRow.Controls.Add(_multiInstanceCheck);
         multiRow.Controls.Add(new Label
         {
-            Text = "最大实例数",
+            Text = Loc.T("最大实例数"),
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new Padding(0, 8, 6, 0)
@@ -510,7 +524,7 @@ public sealed class TaskEditorForm : Form
         multiRow.Controls.Add(_maxInstancesValue);
         multiRow.Controls.Add(new Label
         {
-            Text = "（1–99）",
+            Text = Loc.T("（1–99）"),
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new Padding(0, 8, 0, 0)
@@ -518,7 +532,7 @@ public sealed class TaskEditorForm : Form
 
         _multiInstanceHint = new Label
         {
-            Text = "启用后，手动启动、快捷键或计划触发可同时运行多个进程，达到上限后不再启动。",
+            Text = Loc.T("启用后，手动启动、快捷键或计划触发可同时运行多个进程，达到上限后不再启动。"),
             AutoSize = true,
             ForeColor = SystemColors.GrayText,
             Margin = new Padding(3, 2, 3, 4)
@@ -528,7 +542,7 @@ public sealed class TaskEditorForm : Form
         AddWide(table, multiRow);
         AddWide(table, _multiInstanceHint);
 
-        var group = CreateGroup("多实例");
+        var group = CreateGroup(Loc.T("多实例"));
         group.Controls.Add(table);
         return group;
     }
@@ -537,7 +551,7 @@ public sealed class TaskEditorForm : Form
     {
         _notifyCheck = new CheckBox
         {
-            Text = "任务失败时通知",
+            Text = Loc.T("任务失败时通知"),
             AutoSize = true,
             Margin = new Padding(3, 4, 3, 4)
         };
@@ -545,14 +559,14 @@ public sealed class TaskEditorForm : Form
 
         _successNotifyCheck = new CheckBox
         {
-            Text = "任务成功时通知",
+            Text = Loc.T("任务成功时通知"),
             AutoSize = true,
             Margin = new Padding(3, 4, 3, 4)
         };
 
         _notifyHint = new Label
         {
-            Text = "失败通知受托盘全局开关控制；成功通知仅在退出码为 0 时弹出，可在设置中按级别屏蔽或限制时间段。",
+            Text = Loc.T("失败通知受托盘全局开关控制；成功通知仅在退出码为 0 时弹出，可在设置中按级别屏蔽或限制时间段。"),
             AutoSize = true,
             ForeColor = SystemColors.GrayText,
             Margin = new Padding(3, 2, 3, 4)
@@ -563,7 +577,59 @@ public sealed class TaskEditorForm : Form
         AddWide(table, _successNotifyCheck);
         AddWide(table, _notifyHint);
 
-        var group = CreateGroup("通知");
+        var group = CreateGroup(Loc.T("通知"));
+        group.Controls.Add(table);
+        return group;
+    }
+
+    private Control BuildBeforeNotifyGroup()
+    {
+        _beforeNotifyCheck = new CheckBox
+        {
+            Text = Loc.T("任务执行前发送通知"),
+            AutoSize = true,
+            Margin = new Padding(3, 4, 3, 4)
+        };
+        _beforeNotifyCheck.CheckedChanged += (_, _) => UpdateBeforeNotifyEnabled();
+
+        _beforeNotifyLevel = new ComboBox
+        {
+            Dock = DockStyle.Fill,
+            DropDownStyle = ComboBoxStyle.DropDownList
+        };
+        _beforeNotifyLevel.Items.AddRange(new object[]
+        {
+            NotificationLevels.DisplayName(NotificationLevel.Minor),
+            NotificationLevels.DisplayName(NotificationLevel.Normal),
+            NotificationLevels.DisplayName(NotificationLevel.Urgent)
+        });
+        _beforeNotifyLevel.SelectedIndex = 1;
+
+        _beforeNotifyMessage = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Multiline = true,
+            Height = 60,
+            MinimumSize = new Size(0, 60),
+            ScrollBars = ScrollBars.Vertical,
+            Margin = new Padding(3, 4, 3, 4)
+        };
+
+        _beforeNotifyHint = new Label
+        {
+            Text = Loc.T("在进程启动前发送系统通知，通知标题包含任务名称；内容留空时使用默认文案。通知级别同样受设置中的级别与时间段规则控制。"),
+            AutoSize = true,
+            ForeColor = SystemColors.GrayText,
+            Margin = new Padding(3, 2, 3, 4)
+        };
+
+        var table = CreateTable();
+        AddWide(table, _beforeNotifyCheck);
+        AddRow(table, Loc.T("通知级别"), _beforeNotifyLevel);
+        AddRow(table, Loc.T("通知内容"), _beforeNotifyMessage);
+        AddWide(table, _beforeNotifyHint);
+
+        var group = CreateGroup(Loc.T("执行前通知"));
         group.Controls.Add(table);
         return group;
     }
@@ -580,11 +646,11 @@ public sealed class TaskEditorForm : Form
             Padding = new Padding(0, 8, 0, 10)
         };
 
-        _saveButton = Ui.CreateButton("保存");
+        _saveButton = Ui.CreateButton(Loc.T("保存"));
         _saveButton.Margin = new Padding(8, 0, 0, 0);
         _saveButton.Click += (_, _) => SaveTask();
 
-        var cancel = Ui.CreateButton("取消");
+        var cancel = Ui.CreateButton(Loc.T("取消"));
         cancel.Click += (_, _) =>
         {
             DialogResult = DialogResult.Cancel;
@@ -742,7 +808,7 @@ public sealed class TaskEditorForm : Form
             ? ""
             : Hotkeys.Normalize(_source.Hotkey);
         if (_hotkeyBox.Text.Length > 0)
-            SetHotkeyHint("按 Backspace 或点击“清除”可移除");
+            SetHotkeyHint(Loc.T("按 Backspace 或点击“清除”可移除"));
 
         _scheduleCombo.SelectedIndex = (int)_source.Schedule;
 
@@ -792,7 +858,21 @@ public sealed class TaskEditorForm : Form
 
         _encodingCombo.SelectedIndex = encodingIndex;
 
+        _beforeNotifyCheck.Checked = _source.NotifyBeforeRun;
+        _beforeNotifyLevel.SelectedIndex = Math.Clamp((int)_source.BeforeRunNotifyLevel, 0, 2);
+        _beforeNotifyMessage.Text = _source.BeforeRunNotifyMessage;
+        UpdateBeforeNotifyEnabled();
+
         UpdateRunMode();
+    }
+
+    private void UpdateBeforeNotifyEnabled()
+    {
+        if (_beforeNotifyLevel == null || _beforeNotifyMessage == null) return;
+
+        var enabled = _beforeNotifyCheck.Checked;
+        _beforeNotifyLevel.Enabled = enabled;
+        _beforeNotifyMessage.Enabled = enabled;
     }
 
     private void UpdateScheduleVisibility()
@@ -863,7 +943,7 @@ public sealed class TaskEditorForm : Form
         if (e.KeyCode is Keys.Back or Keys.Delete)
         {
             _hotkeyBox.Text = "";
-            SetHotkeyHint("点击输入框后按下组合键，例如 Ctrl+Alt+1");
+            SetHotkeyHint(Loc.T("点击输入框后按下组合键，例如 Ctrl+Alt+1"));
             return;
         }
 
@@ -877,9 +957,9 @@ public sealed class TaskEditorForm : Form
 
         _hotkeyBox.Text = hotkey;
         if (_usedHotkeys.Contains(hotkey))
-            SetHotkeyHint($"快捷键 {hotkey} 已被其他任务使用", error: true);
+            SetHotkeyHint(Loc.F("快捷键 {0} 已被其他任务使用", hotkey), error: true);
         else
-            SetHotkeyHint("按 Backspace 或点击“清除”可移除");
+            SetHotkeyHint(Loc.T("按 Backspace 或点击“清除”可移除"));
     }
 
     private void SetHotkeyHint(string text, bool error = false)
@@ -906,8 +986,8 @@ public sealed class TaskEditorForm : Form
     {
         using var dialog = new OpenFileDialog
         {
-            Title = "选择要执行的程序或脚本",
-            Filter = "程序与脚本|*.exe;*.cmd;*.bat;*.ps1;*.com|所有文件|*.*",
+            Title = Loc.T("选择要执行的程序或脚本"),
+            Filter = Loc.T("程序与脚本|*.exe;*.cmd;*.bat;*.ps1;*.com|所有文件|*.*"),
             CheckFileExists = true,
             Multiselect = false
         };
@@ -943,7 +1023,7 @@ public sealed class TaskEditorForm : Form
     {
         using var dialog = new FolderBrowserDialog
         {
-            Description = "选择任务的工作目录",
+            Description = Loc.T("选择任务的工作目录"),
             UseDescriptionForTitle = true,
             ShowNewFolderButton = true
         };
@@ -957,7 +1037,7 @@ public sealed class TaskEditorForm : Form
         var fileName = _fileBox.Text.Trim();
         if (fileName.Length == 0)
         {
-            ShowError("请填写要执行的命令或可执行文件。");
+            ShowError(Loc.T("请填写要执行的命令或可执行文件。"));
             _fileBox.Focus();
             return;
         }
@@ -967,7 +1047,7 @@ public sealed class TaskEditorForm : Form
         {
             var answer = MessageBox.Show(
                 this,
-                "工作目录不存在，仍要保存吗？",
+                Loc.T("工作目录不存在，仍要保存吗？"),
                 "iCmd",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning,
@@ -987,7 +1067,7 @@ public sealed class TaskEditorForm : Form
                 name = "";
             }
 
-            if (string.IsNullOrWhiteSpace(name)) name = "未命名任务";
+            if (string.IsNullOrWhiteSpace(name)) name = Loc.T("未命名任务");
         }
 
         var schedule = (ScheduleKind)Math.Max(0, _scheduleCombo.SelectedIndex);
@@ -1011,7 +1091,7 @@ public sealed class TaskEditorForm : Form
             hotkey = Hotkeys.Format(hotkeyModifiers, hotkeyKey);
             if (_usedHotkeys.Contains(hotkey))
             {
-                ShowError($"快捷键 {hotkey} 已被其他任务使用，请更换。");
+                ShowError(Loc.F("快捷键 {0} 已被其他任务使用，请更换。", hotkey));
                 return;
             }
         }
@@ -1025,6 +1105,10 @@ public sealed class TaskEditorForm : Form
         result.RunOnStartup = _startupCheck.Checked;
         result.NotifyOnFailure = _notifyCheck.Checked;
         result.NotifyOnSuccess = _successNotifyCheck.Checked;
+        result.NotifyBeforeRun = _beforeNotifyCheck.Checked;
+        result.BeforeRunNotifyLevel = (NotificationLevel)Math.Clamp(
+            _beforeNotifyLevel.SelectedIndex, 0, 2);
+        result.BeforeRunNotifyMessage = _beforeNotifyMessage.Text.Trim();
         result.Headless = _headlessRadio.Checked;
         result.RetryOnFailure = _retryCheck.Checked;
         result.RetryIntervalSeconds = (int)_retryIntervalValue.Value;

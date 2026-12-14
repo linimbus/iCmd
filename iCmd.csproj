@@ -12,8 +12,8 @@
     <ApplicationIcon>Assets\iCmd.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>1.3.1</Version>
-    <FileVersion>1.3.1.0</FileVersion>
+    <Version>1.4.0</Version>
+    <FileVersion>1.4.0.0</FileVersion>
     <AssemblyTitle>iCmd 后台任务管理</AssemblyTitle>
     <Product>iCmd</Product>
     <Description>轻量、无任务栏的 Windows 后台命令与计划任务管理器</Description>

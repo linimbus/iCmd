@@ -46,3 +46,13 @@ public sealed class TaskSucceededEventArgs : EventArgs
     public TaskDefinition Task { get; }
     public long DurationMs { get; }
 }
+
+public sealed class TaskStartingEventArgs : EventArgs
+{
+    public TaskStartingEventArgs(TaskDefinition task)
+    {
+        Task = task;
+    }
+
+    public TaskDefinition Task { get; }
+}

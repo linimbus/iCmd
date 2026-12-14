@@ -18,6 +18,9 @@ public sealed class TaskManager : IDisposable
     public event EventHandler<TaskFailedEventArgs>? TaskFailed;
     public event EventHandler<TaskSucceededEventArgs>? TaskSucceeded;
 
+    /// <summary>任务即将开始执行（在进程启动之前触发），用于发送执行前通知。</summary>
+    public event EventHandler<TaskStartingEventArgs>? TaskStarting;
+
     public string? LoadWarning { get; }
 
     public TaskManager()
@@ -79,7 +82,7 @@ public sealed class TaskManager : IDisposable
 
                 if (task.RunOnStartup)
                 {
-                    var failure = StartCore(task, "启动时运行", now);
+                    var failure = StartCore(task, Loc.T("启动时运行"), now);
                     if (failure != null) failures.Add(failure);
                 }
                 else
@@ -160,8 +163,11 @@ public sealed class TaskManager : IDisposable
                 task.Id = Guid.NewGuid().ToString("N");
             }
 
-            task.Name = string.IsNullOrWhiteSpace(task.Name) ? "未命名任务" : task.Name.Trim();
+            task.Name = string.IsNullOrWhiteSpace(task.Name) ? Loc.T("未命名任务") : task.Name.Trim();
             task.Hotkey = Hotkeys.Normalize(task.Hotkey);
+            task.BeforeRunNotifyMessage = task.BeforeRunNotifyMessage?.Trim() ?? "";
+            if (!Enum.IsDefined(task.BeforeRunNotifyLevel))
+                task.BeforeRunNotifyLevel = NotificationLevel.Normal;
             task.MaxInstances = Math.Clamp(task.MaxInstances, 1, 99);
             task.RetryIntervalSeconds = Math.Clamp(task.RetryIntervalSeconds, 1, 3600);
             task.RunCount = 0;
@@ -195,7 +201,7 @@ public sealed class TaskManager : IDisposable
             var oldInterval = task.IntervalSeconds;
             var oldDaily = task.DailyTime;
 
-            task.Name = string.IsNullOrWhiteSpace(edited.Name) ? "未命名任务" : edited.Name.Trim();
+            task.Name = string.IsNullOrWhiteSpace(edited.Name) ? Loc.T("未命名任务") : edited.Name.Trim();
             task.FileName = edited.FileName?.Trim() ?? "";
             task.Arguments = edited.Arguments ?? "";
             task.WorkingDirectory = edited.WorkingDirectory?.Trim() ?? "";
@@ -203,6 +209,11 @@ public sealed class TaskManager : IDisposable
             task.RunOnStartup = edited.RunOnStartup;
             task.NotifyOnFailure = edited.NotifyOnFailure;
             task.NotifyOnSuccess = edited.NotifyOnSuccess;
+            task.NotifyBeforeRun = edited.NotifyBeforeRun;
+            task.BeforeRunNotifyLevel = Enum.IsDefined(edited.BeforeRunNotifyLevel)
+                ? edited.BeforeRunNotifyLevel
+                : NotificationLevel.Normal;
+            task.BeforeRunNotifyMessage = edited.BeforeRunNotifyMessage?.Trim() ?? "";
             task.Headless = edited.Headless;
             task.AllowMultipleInstances = edited.AllowMultipleInstances;
             task.MaxInstances = Math.Clamp(edited.MaxInstances, 1, 99);
@@ -304,7 +315,7 @@ public sealed class TaskManager : IDisposable
         }
     }
 
-    public bool StartTask(string id) => StartTask(id, "手动启动");
+    public bool StartTask(string id) => StartTask(id, Loc.T("手动启动"));
 
     public bool StartTask(string id, string reason)
     {
@@ -344,7 +355,7 @@ public sealed class TaskManager : IDisposable
                 var runtime = _runtimes[task.Id];
                 if (CountRunning(runtime) > 0) continue;
 
-                var failure = StartCore(task, "全部启动", now);
+                var failure = StartCore(task, Loc.T("全部启动"), now);
                 if (failure == null) count++;
                 else failures.Add(failure);
             }
@@ -410,7 +421,7 @@ public sealed class TaskManager : IDisposable
 
             if (active.Count == 0)
             {
-                failure = StartCore(task, "重新启动", DateTime.Now);
+                failure = StartCore(task, Loc.T("重新启动"), DateTime.Now);
             }
             else
             {
@@ -443,7 +454,7 @@ public sealed class TaskManager : IDisposable
                     instance.StopRequested = true;
                     instance.RestartAfterExit = false;
                     instance.Terminating = true;
-                    LogLine(runtime, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] iCmd 退出，正在终止进程...");
+                    LogLine(runtime, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] " + Loc.T("iCmd 退出，正在终止进程..."));
                     KillProcess(instance.Process, runtime);
                 }
             }
@@ -479,7 +490,8 @@ public sealed class TaskManager : IDisposable
                         instance.TimedOut = true;
                         instance.StopRequested = false;
                         LogLine(runtime,
-                            $"[{now:yyyy-MM-dd HH:mm:ss}] 运行超过 {task.TimeoutSeconds} 秒，正在终止进程...");
+                            $"[{now:yyyy-MM-dd HH:mm:ss}] " +
+                            Loc.F("运行超过 {0} 秒，正在终止进程...", task.TimeoutSeconds));
                         KillProcess(instance.Process, runtime);
                         changed = true;
                     }
@@ -495,7 +507,7 @@ public sealed class TaskManager : IDisposable
                     retryAt <= now &&
                     CanStartInstance(task, runtime))
                 {
-                    var failure = StartCore(task, "失败重试", now);
+                    var failure = StartCore(task, Loc.T("失败重试"), now);
                     if (failure != null) failures.Add(failure);
                     changed = true;
                 }
@@ -504,7 +516,7 @@ public sealed class TaskManager : IDisposable
 
                 if (CanStartInstance(task, runtime))
                 {
-                    var failure = StartCore(task, "计划任务", now);
+                    var failure = StartCore(task, Loc.T("计划任务"), now);
                     if (failure != null) failures.Add(failure);
                 }
                 else
@@ -537,10 +549,10 @@ public sealed class TaskManager : IDisposable
         var workingDirectory = Environment.ExpandEnvironmentVariables((task.WorkingDirectory ?? "").Trim().Trim('"'));
 
         if (string.IsNullOrWhiteSpace(exe))
-            return FailStart(task, "未配置要执行的命令", now);
+            return FailStart(task, Loc.T("未配置要执行的命令"), now);
 
         if (!string.IsNullOrWhiteSpace(workingDirectory) && !Directory.Exists(workingDirectory))
-            return FailStart(task, $"工作目录不存在：{workingDirectory}", now);
+            return FailStart(task, Loc.F("工作目录不存在：{0}", workingDirectory), now);
 
         var effectiveWorkingDirectory = string.IsNullOrWhiteSpace(workingDirectory)
             ? AppContext.BaseDirectory
@@ -584,6 +596,18 @@ public sealed class TaskManager : IDisposable
             instance.HasLogWriter = true;
         }
 
+        if (task.NotifyBeforeRun)
+        {
+            try
+            {
+                TaskStarting?.Invoke(this, new TaskStartingEventArgs(task.Clone()));
+            }
+            catch
+            {
+                // 通知失败不影响任务启动
+            }
+        }
+
         try
         {
             process.Start();
@@ -609,9 +633,10 @@ public sealed class TaskManager : IDisposable
             }
 
             LogLine(runtime,
-                $"[{now:yyyy-MM-dd HH:mm:ss}] 启动（{reason}）：{exe} {args}".TrimEnd());
-            LogLine(runtime, $"工作目录：{effectiveWorkingDirectory}");
-            LogLine(runtime, $"实例：{CountRunning(runtime)} / {GetInstanceLimit(task)}");
+                ($"[{now:yyyy-MM-dd HH:mm:ss}] " +
+                 Loc.F("启动（{0}）：{1} {2}", reason, exe, args)).TrimEnd());
+            LogLine(runtime, Loc.F("工作目录：{0}", effectiveWorkingDirectory));
+            LogLine(runtime, Loc.F("实例：{0} / {1}", CountRunning(runtime), GetInstanceLimit(task)));
             LogLine(runtime, new string('-', 60));
 
             process.Exited += (_, _) => HandleExited(task.Id, process);
@@ -649,15 +674,16 @@ public sealed class TaskManager : IDisposable
 
             if (instance.HasLogWriter)
             {
-                LogLine(runtime, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] 启动失败：{ex.Message}");
-                ReleaseLogWriter(runtime, DateTime.Now, -1, 0, "启动失败");
+                LogLine(runtime, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] " +
+                                 Loc.F("启动失败：{0}", ex.Message));
+                ReleaseLogWriter(runtime, DateTime.Now, -1, 0, Loc.T("启动失败"));
                 instance.HasLogWriter = false;
             }
 
             Save();
             process.Dispose();
 
-            return new TaskFailedEventArgs(task.Clone(), -1, $"启动失败：{ex.Message}");
+            return new TaskFailedEventArgs(task.Clone(), -1, Loc.F("启动失败：{0}", ex.Message));
         }
     }
 
@@ -675,9 +701,9 @@ public sealed class TaskManager : IDisposable
 
         if (task.Headless && task.CaptureOutput)
         {
-            AcquireLogWriter(runtime, task, "启动失败", now, task.WorkingDirectory);
-            LogLine(runtime, $"[{now:yyyy-MM-dd HH:mm:ss}] 启动失败：{message}");
-            ReleaseLogWriter(runtime, now, -1, 0, "启动失败");
+            AcquireLogWriter(runtime, task, Loc.T("启动失败"), now, task.WorkingDirectory);
+            LogLine(runtime, $"[{now:yyyy-MM-dd HH:mm:ss}] " + Loc.F("启动失败：{0}", message));
+            ReleaseLogWriter(runtime, now, -1, 0, Loc.T("启动失败"));
         }
 
         Save();
@@ -784,7 +810,7 @@ public sealed class TaskManager : IDisposable
                 if (instance.HasLogWriter)
                 {
                     ReleaseLogWriter(runtime, now, exitCode, durationMs,
-                        timedOut ? "超时终止" : stopped ? "手动停止" : "进程结束");
+                        timedOut ? Loc.T("超时终止") : stopped ? Loc.T("手动停止") : Loc.T("进程结束"));
                     instance.HasLogWriter = false;
                 }
 
@@ -795,14 +821,14 @@ public sealed class TaskManager : IDisposable
                     task.LastDurationMs = durationMs;
 
                     if (timedOut)
-                        task.LastError = $"运行超过 {task.TimeoutSeconds} 秒，已自动终止";
+                        task.LastError = Loc.F("运行超过 {0} 秒，已自动终止", task.TimeoutSeconds);
                     else if (!stopped && exitCode != 0)
-                        task.LastError = $"进程退出码 {exitCode}";
+                        task.LastError = Loc.F("进程退出码 {0}", exitCode);
                     else
                         task.LastError = "";
 
                     if (restart && task.Enabled)
-                        failure = StartCore(task, "重新启动", now);
+                        failure = StartCore(task, Loc.T("重新启动"), now);
                     else if (task.Enabled && task.NextRunTime == null && CountRunning(runtime) == 0)
                         task.NextRunTime = ComputeNextRun(task, now);
 
@@ -811,8 +837,8 @@ public sealed class TaskManager : IDisposable
                         ScheduleRetry(task, runtime, now);
 
                         var message = timedOut
-                            ? $"运行超过 {task.TimeoutSeconds} 秒，已自动终止"
-                            : $"进程退出码 {exitCode}";
+                            ? Loc.F("运行超过 {0} 秒，已自动终止", task.TimeoutSeconds)
+                            : Loc.F("进程退出码 {0}", exitCode);
                         failure ??= new TaskFailedEventArgs(task.Clone(), exitCode, message);
                     }
                     else if (!stopped && !restart && exitCode == 0)
@@ -881,7 +907,8 @@ public sealed class TaskManager : IDisposable
 
         var runtime = _runtimes[task.Id];
         LogLine(runtime,
-            $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] 正在停止进程{(restartAfterExit ? "（准备重启）" : "")}...");
+            $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] " +
+            (restartAfterExit ? Loc.T("正在停止进程（准备重启）...") : Loc.T("正在停止进程...")));
         KillProcess(instance.Process, runtime);
     }
 
@@ -896,7 +923,7 @@ public sealed class TaskManager : IDisposable
         }
         catch (Exception ex)
         {
-            LogLine(runtime, $"终止进程失败：{ex.Message}");
+            LogLine(runtime, Loc.F("终止进程失败：{0}", ex.Message));
         }
     }
 
@@ -968,14 +995,16 @@ public sealed class TaskManager : IDisposable
 
                 writer.WriteLine();
                 writer.WriteLine($"===== {now:yyyy-MM-dd HH:mm:ss} · {task.Name} =====");
-                writer.WriteLine($"命令：{task.DisplayCommand}");
-                writer.WriteLine($"触发：{reason}");
-                writer.WriteLine($"模式：{(task.Headless ? "无头（隐藏窗口）" : "有头（显示窗口）")}");
+                writer.WriteLine(Loc.F("命令：{0}", task.DisplayCommand));
+                writer.WriteLine(Loc.F("触发：{0}", reason));
+                writer.WriteLine(Loc.F("模式：{0}", task.Headless
+                    ? Loc.T("无头（隐藏窗口）")
+                    : Loc.T("有头（显示窗口）")));
                 if (task.AllowMultipleInstances)
-                    writer.WriteLine($"多实例：最多 {Math.Clamp(task.MaxInstances, 1, 99)} 个");
+                    writer.WriteLine(Loc.F("多实例：最多 {0} 个", Math.Clamp(task.MaxInstances, 1, 99)));
                 if (!string.IsNullOrWhiteSpace(task.Hotkey))
-                    writer.WriteLine($"快捷键：{task.Hotkey}");
-                writer.WriteLine($"目录：{workingDirectory}");
+                    writer.WriteLine(Loc.F("快捷键：{0}", task.Hotkey));
+                writer.WriteLine(Loc.F("目录：{0}", workingDirectory));
             }
             catch
             {
@@ -996,7 +1025,9 @@ public sealed class TaskManager : IDisposable
                 {
                     writer.WriteLine(new string('-', 60));
                     writer.WriteLine(
-                        $"[{now:yyyy-MM-dd HH:mm:ss}] {note}，退出码 {exitCode}，耗时 {TaskDefinition.FormatDuration(durationMs)}");
+                        $"[{now:yyyy-MM-dd HH:mm:ss}] " +
+                        Loc.F("{0}，退出码 {1}，耗时 {2}",
+                            note, exitCode, TaskDefinition.FormatDuration(durationMs)));
                 }
                 catch
                 {

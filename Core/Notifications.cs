@@ -33,6 +33,9 @@ public sealed class NotificationLevelRule
     /// <summary>时间段结束，HH:mm。</summary>
     public string End { get; set; } = "08:00";
 
+    /// <summary>通知是否常驻系统托盘/通知栏（不自动恢复默认图标）。</summary>
+    public bool Persistent { get; set; }
+
     public NotificationLevelRule Clone() => (NotificationLevelRule)MemberwiseClone();
 
     /// <summary>判断当前时间是否允许显示该级别的通知。支持跨午夜的时间段。</summary>
@@ -66,9 +69,9 @@ public static class NotificationLevels
 {
     public static string DisplayName(NotificationLevel level) => level switch
     {
-        NotificationLevel.Minor => "次要",
-        NotificationLevel.Urgent => "紧急",
-        _ => "普通"
+        NotificationLevel.Minor => Loc.T("次要"),
+        NotificationLevel.Urgent => Loc.T("紧急"),
+        _ => Loc.T("普通")
     };
 
     /// <summary>MCP / JSON 中使用的级别名称。</summary>

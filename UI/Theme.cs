@@ -1,4 +1,5 @@
 using System.Drawing;
+using iCmd.Core;
 
 namespace iCmd.UI;
 
@@ -20,13 +21,38 @@ internal static class Theme
     public static readonly Color Warning = Color.FromArgb(138, 109, 0);
     public static readonly Color Selection = Color.FromArgb(229, 241, 251);
 
-    public static readonly Font Body = new("Segoe UI", 9f, FontStyle.Regular);
-    public static readonly Font BodyBold = new("Segoe UI", 9f, FontStyle.Bold);
-    public static readonly Font BodyLarge = new("Segoe UI", 9.5f, FontStyle.Regular);
-    public static readonly Font Small = new("Segoe UI", 8.25f, FontStyle.Regular);
-    public static readonly Font SmallBold = new("Segoe UI", 8.25f, FontStyle.Bold);
-    public static readonly Font Section = new("Segoe UI", 10f, FontStyle.Bold);
-    public static readonly Font Title = new("Segoe UI", 20f, FontStyle.Bold);
-    public static readonly Font DialogTitle = new("Segoe UI", 15f, FontStyle.Bold);
+    public static Font Body { get; private set; } = Create(9f, FontStyle.Regular);
+    public static Font BodyBold { get; private set; } = Create(9f, FontStyle.Bold);
+    public static Font BodyLarge { get; private set; } = Create(9.5f, FontStyle.Regular);
+    public static Font Small { get; private set; } = Create(8.25f, FontStyle.Regular);
+    public static Font SmallBold { get; private set; } = Create(8.25f, FontStyle.Bold);
+    public static Font Section { get; private set; } = Create(10f, FontStyle.Bold);
+    public static Font Title { get; private set; } = Create(20f, FontStyle.Bold);
+    public static Font DialogTitle { get; private set; } = Create(15f, FontStyle.Bold);
     public static readonly Font Mono = new("Consolas", 9.5f, FontStyle.Regular);
+
+    /// <summary>切换界面语言后重建字体，确保中日韩字形正确显示。</summary>
+    public static void ApplyLanguage()
+    {
+        Body = Create(9f, FontStyle.Regular);
+        BodyBold = Create(9f, FontStyle.Bold);
+        BodyLarge = Create(9.5f, FontStyle.Regular);
+        Small = Create(8.25f, FontStyle.Regular);
+        SmallBold = Create(8.25f, FontStyle.Bold);
+        Section = Create(10f, FontStyle.Bold);
+        Title = Create(20f, FontStyle.Bold);
+        DialogTitle = Create(15f, FontStyle.Bold);
+    }
+
+    private static Font Create(float size, FontStyle style)
+    {
+        try
+        {
+            return new Font(Loc.UiFontName, size, style);
+        }
+        catch
+        {
+            return new Font(FontFamily.GenericSansSerif, size, style);
+        }
+    }
 }

@@ -1204,6 +1204,9 @@ public sealed class McpServer : IDisposable
             ["allowMultipleInstances"] = task.AllowMultipleInstances,
             ["notifyOnFailure"] = task.NotifyOnFailure,
             ["notifyOnSuccess"] = task.NotifyOnSuccess,
+            ["notifyBeforeRun"] = task.NotifyBeforeRun,
+            ["beforeRunNotifyLevel"] = NotificationLevels.Code(task.BeforeRunNotifyLevel),
+            ["beforeRunNotifyMessage"] = task.BeforeRunNotifyMessage,
             ["hotkey"] = task.Hotkey,
             ["runCount"] = task.RunCount,
             ["lastStartTime"] = FormatTime(task.LastStartTime),
@@ -1308,6 +1311,21 @@ public sealed class McpServer : IDisposable
 
         var notifyOnSuccess = GetBool(arguments, "notifyOnSuccess");
         if (notifyOnSuccess.HasValue) task.NotifyOnSuccess = notifyOnSuccess.Value;
+
+        var notifyBeforeRun = GetBool(arguments, "notifyBeforeRun");
+        if (notifyBeforeRun.HasValue) task.NotifyBeforeRun = notifyBeforeRun.Value;
+
+        var beforeRunLevel = GetString(arguments, "beforeRunNotifyLevel");
+        if (!string.IsNullOrWhiteSpace(beforeRunLevel))
+        {
+            if (!NotificationLevels.TryParse(beforeRunLevel, out var parsedLevel))
+                throw new McpToolException("beforeRunNotifyLevel 只能是 minor、normal 或 urgent");
+            task.BeforeRunNotifyLevel = parsedLevel;
+        }
+
+        var beforeRunMessage = GetString(arguments, "beforeRunNotifyMessage");
+        if (beforeRunMessage != null)
+            task.BeforeRunNotifyMessage = beforeRunMessage.Trim();
 
         var hotkey = GetString(arguments, "hotkey");
         if (hotkey != null)
@@ -1519,6 +1537,9 @@ public sealed class McpServer : IDisposable
           "maxInstances": { "type": "integer", "minimum": 1, "maximum": 99 },
           "notifyOnFailure": { "type": "boolean" },
           "notifyOnSuccess": { "type": "boolean" },
+          "notifyBeforeRun": { "type": "boolean", "description": "任务执行前发送系统通知" },
+          "beforeRunNotifyLevel": { "type": "string", "enum": ["minor", "normal", "urgent"] },
+          "beforeRunNotifyMessage": { "type": "string", "description": "执行前通知内容，留空使用默认文案" },
           "hotkey": { "type": "string", "description": "全局快捷键，例如 Ctrl+Alt+1" }
         }
         """);

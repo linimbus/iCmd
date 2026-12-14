@@ -30,7 +30,7 @@ public static class StartupManager
         var launch = GetLaunchCommand();
         if (launch == null)
         {
-            LastError = "无法确定当前程序路径。";
+            LastError = Loc.T("无法确定当前程序路径。");
             return false;
         }
 
@@ -115,13 +115,13 @@ public static class StartupManager
 
         if (enabled)
         {
-            error = last?.Message ?? "无法打开注册表启动项。";
+            error = last?.Message ?? Loc.T("无法打开注册表启动项。");
             return false;
         }
 
         if (!removed)
         {
-            error = last?.Message ?? "无法打开注册表启动项。";
+            error = last?.Message ?? Loc.T("无法打开注册表启动项。");
             return false;
         }
 
@@ -143,11 +143,11 @@ public static class StartupManager
 
             var type = Type.GetTypeFromProgID("WScript.Shell");
             if (type == null)
-                throw new InvalidOperationException("系统未提供 WScript.Shell 组件。");
+                throw new InvalidOperationException(Loc.T("系统未提供 WScript.Shell 组件。"));
 
             shell = Activator.CreateInstance(type);
             if (shell == null)
-                throw new InvalidOperationException("无法创建快捷方式组件。");
+                throw new InvalidOperationException(Loc.T("无法创建快捷方式组件。"));
 
             dynamic shellApi = shell;
             shortcut = shellApi.CreateShortcut(path);
@@ -157,11 +157,11 @@ public static class StartupManager
                 link.Arguments = launch.Arguments;
             link.WorkingDirectory = Path.GetDirectoryName(launch.Executable) ?? "";
             link.IconLocation = launch.Executable;
-            link.Description = "iCmd 后台任务管理";
+            link.Description = Loc.T("iCmd 后台任务管理");
             link.Save();
 
             if (!File.Exists(path))
-                throw new InvalidOperationException("快捷方式创建后未找到目标文件。");
+                throw new InvalidOperationException(Loc.T("快捷方式创建后未找到目标文件。"));
 
             return true;
         }
@@ -242,7 +242,7 @@ public static class StartupManager
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        return parts.Count == 0 ? "未知原因。" : string.Join("；", parts);
+        return parts.Count == 0 ? Loc.T("未知原因。") : string.Join(Loc.T("；"), parts);
     }
 
     private readonly record struct LaunchCommand(string Executable, string Arguments)

@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Threading;
+using iCmd.Core;
 using iCmd.UI;
 
 namespace iCmd;
@@ -44,7 +45,11 @@ internal static class Program
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.SetDefaultFont(new Font("Segoe UI", 9F));
+
+            // 在创建任何窗口之前应用已保存的界面语言。
+            var settings = DataStore.LoadSettings();
+            Loc.SetLanguage(settings.Language);
+            Application.SetDefaultFont(new Font(Loc.UiFontName, 9F));
 
             using var context = new TrayAppContext(activateEvent);
             Application.Run(context);

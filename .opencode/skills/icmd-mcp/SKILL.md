@@ -260,6 +260,9 @@ Invoke-Mcp '{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"lis
       "allowMultipleInstances": false,
       "notifyOnFailure": true,
       "notifyOnSuccess": false,
+      "notifyBeforeRun": false,
+      "beforeRunNotifyLevel": "normal",
+      "beforeRunNotifyMessage": "",
       "hotkey": "",
       "runCount": 3,
       "lastStartTime": "2026-12-14 10:00:00",
@@ -340,7 +343,7 @@ Invoke-Mcp '{"jsonrpc":"2.0","id":40,"method":"tools/call","params":{"name":"sen
 }
 ```
 
-`shown=false` 时可能带有 `note`，例如“紧急通知已关闭”“处于屏蔽时间段”“不在允许的时间段内”“系统通知总开关已关闭”。
+`shown=false` 时可能带有 `note`，例如“紧急通知已关闭”“处于屏蔽时间段”“不在允许的时间段内”“系统通知总开关已关闭”（具体语言跟随 iCmd 界面语言）。
 
 ### 4.7 add_task
 
@@ -369,6 +372,9 @@ Invoke-Mcp '{"jsonrpc":"2.0","id":40,"method":"tools/call","params":{"name":"sen
 | `maxInstances` | integer | 多实例上限 1–99，默认 3 |
 | `notifyOnFailure` | boolean | 失败时通知，默认 `true` |
 | `notifyOnSuccess` | boolean | 成功时通知，默认 `false` |
+| `notifyBeforeRun` | boolean | 任务执行前发送通知，默认 `false` |
+| `beforeRunNotifyLevel` | string | 执行前通知级别：`minor` / `normal` / `urgent`，默认 `normal` |
+| `beforeRunNotifyMessage` | string | 执行前通知内容，留空使用默认文案 |
 | `hotkey` | string | 全局快捷键，例如 `Ctrl+Alt+1` |
 
 ```powershell

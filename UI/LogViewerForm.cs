@@ -21,12 +21,12 @@ public sealed class LogViewerForm : Form
         _manager = manager;
         _task = task;
 
-        Text = $"日志 · {task.Name}";
+        Text = Loc.F("日志 · {0}", task.Name);
         Icon = AppIcons.Large;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(860, 560);
-        MinimumSize = new Size(680, 420);
+        ClientSize = new Size(920, 580);
+        MinimumSize = new Size(700, 420);
         BackColor = Theme.Background;
         Font = Theme.Body;
         Padding = new Padding(20, 16, 20, 14);
@@ -75,7 +75,7 @@ public sealed class LogViewerForm : Form
         });
         titles.Controls.Add(new Label
         {
-            Text = "运行日志 · 仅显示最近 512 KB",
+            Text = Loc.T("运行日志 · 仅显示最近 512 KB"),
             AutoSize = true,
             Font = Theme.Small,
             ForeColor = Theme.Muted,
@@ -94,7 +94,7 @@ public sealed class LogViewerForm : Form
         };
         _autoRefresh = new CheckBox
         {
-            Text = "自动刷新",
+            Text = Loc.T("自动刷新"),
             Checked = true,
             AutoSize = true,
             Font = Theme.Small,
@@ -103,7 +103,7 @@ public sealed class LogViewerForm : Form
         };
         _autoScroll = new CheckBox
         {
-            Text = "滚动到底部",
+            Text = Loc.T("滚动到底部"),
             Checked = true,
             AutoSize = true,
             Font = Theme.Small,
@@ -172,42 +172,21 @@ public sealed class LogViewerForm : Form
             Margin = Padding.Empty
         };
 
-        var refresh = new ModernButton
-        {
-            Text = "刷新",
-            Width = 108,
-            Height = 36,
-            Margin = new Padding(0, 0, 8, 0)
-        };
+        var refreshText = Loc.T("刷新");
+        var refresh = CreateButton(refreshText);
         refresh.Click += (_, _) => RefreshLog(force: true);
 
-        var openFolder = new ModernButton
-        {
-            Text = "打开日志目录",
-            Width = 108,
-            Height = 36,
-            Margin = new Padding(0, 0, 8, 0)
-        };
+        var openFolderText = Loc.T("打开日志目录");
+        var openFolder = CreateButton(openFolderText);
         openFolder.Click += (_, _) => OpenLogFolder();
 
-        var clear = new ModernButton
-        {
-            Text = "清空",
-            Width = 108,
-            Height = 36,
-            DangerStyle = true,
-            Margin = new Padding(0, 0, 8, 0)
-        };
+        var clearText = Loc.T("清空");
+        var clear = CreateButton(clearText, danger: true);
         clear.Click += (_, _) => ClearLog();
 
-        var close = new ModernButton
-        {
-            Text = "关闭",
-            Primary = true,
-            Width = 108,
-            Height = 36,
-            Margin = Padding.Empty
-        };
+        var closeText = Loc.T("关闭");
+        var close = CreateButton(closeText, primary: true);
+        close.Margin = Padding.Empty;
         close.Click += (_, _) => Close();
 
         buttons.Controls.Add(refresh);
@@ -237,6 +216,20 @@ public sealed class LogViewerForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
     }
 
+    private static ModernButton CreateButton(string text, bool danger = false, bool primary = false)
+    {
+        var width = Math.Max(108, TextRenderer.MeasureText(text, Theme.Body).Width + 34);
+        return new ModernButton
+        {
+            Text = text,
+            Width = width,
+            Height = 36,
+            DangerStyle = danger,
+            Primary = primary,
+            Margin = new Padding(0, 0, 8, 0)
+        };
+    }
+
     private void RefreshLog(bool force = false)
     {
         var text = LogStore.ReadTail(_task.Id);
@@ -251,8 +244,8 @@ public sealed class LogViewerForm : Form
         {
             _logBox.ForeColor = Color.FromArgb(140, 140, 145);
             _logBox.Text = _task.Headless
-                ? "尚无日志。\r\n\r\n任务运行后，标准输出和错误输出会记录在这里。"
-                : "有头模式不捕获输出日志。\r\n\r\n如需记录输出，请在任务编辑中改为“无头”模式。";
+                ? Loc.T("尚无日志。\r\n\r\n任务运行后，标准输出和错误输出会记录在这里。")
+                : Loc.T("有头模式不捕获输出日志。\r\n\r\n如需记录输出，请在任务编辑中改为“无头”模式。");
         }
         else
         {
@@ -274,14 +267,15 @@ public sealed class LogViewerForm : Form
         var length = LogStore.GetLength(_task.Id);
         if (length <= 0)
         {
-            _meta.Text = "暂无日志";
+            _meta.Text = Loc.T("暂无日志");
             return;
         }
 
         try
         {
             var info = new FileInfo(LogStore.GetPath(_task.Id));
-            _meta.Text = $"{FormatBytes(length)} · 更新于 {info.LastWriteTime:yyyy-MM-dd HH:mm:ss}";
+            _meta.Text = Loc.F("{0} · 更新于 {1}",
+                FormatBytes(length), info.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss"));
         }
         catch
         {
@@ -308,7 +302,7 @@ public sealed class LogViewerForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "无法打开日志目录：\n" + ex.Message, "iCmd",
+            MessageBox.Show(this, Loc.T("无法打开日志目录：\n") + ex.Message, "iCmd",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -317,18 +311,18 @@ public sealed class LogViewerForm : Form
     {
         if (_manager.IsRunning(_task.Id))
         {
-            MessageBox.Show(this, "任务正在运行，无法清空日志。\n请先停止任务后再试。", "iCmd",
+            MessageBox.Show(this, Loc.T("任务正在运行，无法清空日志。\n请先停止任务后再试。"), "iCmd",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
-        var answer = MessageBox.Show(this, "确定要清空该任务的日志吗？", "清空日志",
+        var answer = MessageBox.Show(this, Loc.T("确定要清空该任务的日志吗？"), Loc.T("清空日志"),
             MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
         if (answer != DialogResult.Yes) return;
 
         if (!LogStore.Clear(_task.Id))
         {
-            MessageBox.Show(this, "日志清空失败，文件可能正被其他程序占用。", "iCmd",
+            MessageBox.Show(this, Loc.T("日志清空失败，文件可能正被其他程序占用。"), "iCmd",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }

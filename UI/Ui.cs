@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using iCmd.Core;
 
 namespace iCmd.UI;
 
@@ -238,7 +239,7 @@ internal sealed class SearchBox : Panel
         };
 
         Controls.Add(_input);
-        Ui.SetCueBanner(_input, "搜索任务或命令");
+        Ui.SetCueBanner(_input, Loc.T("搜索任务或命令"));
         UpdateRegion();
     }
 

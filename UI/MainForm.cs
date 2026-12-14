@@ -61,12 +61,12 @@ public sealed class MainForm : Form
     {
         _manager = manager;
 
-        Text = $"iCmd {AppInfo.Version} · 后台任务管理";
+        Text = Loc.F("iCmd {0} · 后台任务管理", AppInfo.Version);
         Icon = AppIcons.Large;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(1120, 680);
-        MinimumSize = new Size(900, 560);
+        ClientSize = new Size(1200, 700);
+        MinimumSize = new Size(960, 560);
         BackColor = Theme.Background;
         Font = Theme.Body;
         KeyPreview = true;
@@ -187,7 +187,7 @@ public sealed class MainForm : Form
 
         titles.Controls.Add(new Label
         {
-            Text = "后台任务",
+            Text = Loc.T("后台任务"),
             AutoSize = true,
             Font = Theme.Title,
             ForeColor = Theme.Text,
@@ -195,7 +195,7 @@ public sealed class MainForm : Form
         });
         _subtitle = new Label
         {
-            Text = "正在加载…",
+            Text = Loc.T("正在加载…"),
             AutoSize = true,
             Font = Theme.Small,
             ForeColor = Theme.Muted,
@@ -206,9 +206,9 @@ public sealed class MainForm : Form
 
         _addButton = new ModernButton
         {
-            Text = "＋  添加任务",
+            Text = Loc.T("＋  添加任务"),
             Primary = true,
-            Width = 142,
+            Width = ButtonWidth(Loc.T("＋  添加任务"), 142),
             Height = 34,
             Anchor = AnchorStyles.Right,
             Margin = new Padding(0, 4, 0, 0)
@@ -234,23 +234,33 @@ public sealed class MainForm : Form
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
+        var searchText = Loc.T("搜索任务或命令");
         _search = new SearchBox
         {
-            Width = 280,
+            Width = Math.Max(280, TextRenderer.MeasureText(searchText, Theme.Body).Width + 96),
             Height = 36,
             Margin = new Padding(0, 9, 12, 0)
         };
         toolbar.Controls.Add(_search, 0, 0);
 
+        var filterItems = new[]
+        {
+            Loc.T("全部任务"), Loc.T("运行中"), Loc.T("已停止"), Loc.T("已禁用")
+        };
+        var filterWidth = filterItems
+            .Select(x => TextRenderer.MeasureText(x, Theme.Body).Width)
+            .DefaultIfEmpty(80)
+            .Max() + 48;
+
         _filter = new ComboBox
         {
-            Width = 128,
+            Width = Math.Max(136, filterWidth),
             DropDownStyle = ComboBoxStyle.DropDownList,
             FlatStyle = FlatStyle.Standard,
             Font = Theme.Body,
             Margin = new Padding(0, 13, 0, 0)
         };
-        _filter.Items.AddRange(new object[] { "全部任务", "运行中", "已停止", "已禁用" });
+        _filter.Items.AddRange(filterItems.Cast<object>().ToArray());
         toolbar.Controls.Add(_filter, 1, 0);
 
         var actions = new FlowLayoutPanel
@@ -265,12 +275,12 @@ public sealed class MainForm : Form
             Padding = Padding.Empty
         };
 
-        _startButton = CreateActionButton("启动");
-        _stopButton = CreateActionButton("停止");
-        _restartButton = CreateActionButton("重启");
-        _editButton = CreateActionButton("编辑");
-        _logsButton = CreateActionButton("日志");
-        _deleteButton = CreateActionButton("删除", danger: true);
+        _startButton = CreateActionButton(Loc.T("启动"));
+        _stopButton = CreateActionButton(Loc.T("停止"));
+        _restartButton = CreateActionButton(Loc.T("重启"));
+        _editButton = CreateActionButton(Loc.T("编辑"));
+        _logsButton = CreateActionButton(Loc.T("日志"));
+        _deleteButton = CreateActionButton(Loc.T("删除"), danger: true);
 
         _startButton.Click += (_, _) => WithSelected(id => _manager.StartTask(id));
         _stopButton.Click += (_, _) => WithSelected(_manager.StopTask);
@@ -344,16 +354,21 @@ public sealed class MainForm : Form
         _grid.RowTemplate.Height = 44;
         _grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(252, 252, 253);
 
-        _statusColumn = AddColumn("status", "状态", 8, 82);
-        _nameColumn = AddColumn("name", "任务名称", 14, 110);
-        _commandColumn = AddColumn("command", "命令", 21, 170);
-        _scheduleColumn = AddColumn("schedule", "执行计划", 11, 96);
-        _hotkeyColumn = AddColumn("hotkey", "快捷键", 10, 92, DataGridViewContentAlignment.MiddleCenter, true);
-        _runsColumn = AddColumn("runs", "运行次数", 9, 76, DataGridViewContentAlignment.MiddleCenter, true);
-        _instancesColumn = AddColumn("instances", "实例", 7, 58, DataGridViewContentAlignment.MiddleCenter, true);
-        _lastRunColumn = AddColumn("lastRun", "上次运行", 12, 112);
-        _nextRunColumn = AddColumn("nextRun", "下次运行", 12, 112);
-        _exitColumn = AddColumn("exit", "退出码", 8, 62, DataGridViewContentAlignment.MiddleCenter, true);
+        var statusWidth = new[] { "运行中", "已禁用", "异常", "已停止" }
+            .Select(x => Loc.T(x))
+            .Select(x => TextRenderer.MeasureText(x, Theme.SmallBold).Width)
+            .DefaultIfEmpty(50)
+            .Max() + 52;
+        _statusColumn = AddColumn("status", Loc.T("状态"), 8, Math.Max(82, statusWidth));
+        _nameColumn = AddColumn("name", Loc.T("任务名称"), 14, 110);
+        _commandColumn = AddColumn("command", Loc.T("命令"), 21, 170);
+        _scheduleColumn = AddColumn("schedule", Loc.T("执行计划"), 11, 96);
+        _hotkeyColumn = AddColumn("hotkey", Loc.T("快捷键"), 10, 92, DataGridViewContentAlignment.MiddleCenter, true);
+        _runsColumn = AddColumn("runs", Loc.T("运行次数"), 9, 76, DataGridViewContentAlignment.MiddleCenter, true);
+        _instancesColumn = AddColumn("instances", Loc.T("实例"), 7, 58, DataGridViewContentAlignment.MiddleCenter, true);
+        _lastRunColumn = AddColumn("lastRun", Loc.T("上次运行"), 12, 112);
+        _nextRunColumn = AddColumn("nextRun", Loc.T("下次运行"), 12, 112);
+        _exitColumn = AddColumn("exit", Loc.T("退出码"), 8, 62, DataGridViewContentAlignment.MiddleCenter, true);
         _pidColumn = AddColumn("pid", "PID", 7, 60, DataGridViewContentAlignment.MiddleCenter, true);
 
         _statusColumn.DefaultCellStyle.Padding = Padding.Empty;
@@ -392,7 +407,7 @@ public sealed class MainForm : Form
 
         _status = new Label
         {
-            Text = "正在加载…",
+            Text = Loc.T("正在加载…"),
             AutoSize = true,
             Font = Theme.Small,
             ForeColor = Theme.Muted,
@@ -403,7 +418,7 @@ public sealed class MainForm : Form
 
         var link = new LinkLabel
         {
-            Text = "打开数据目录",
+            Text = Loc.T("打开数据目录"),
             AutoSize = true,
             Font = Theme.Small,
             LinkColor = Theme.Accent,
@@ -432,7 +447,7 @@ public sealed class MainForm : Form
             Name = name,
             HeaderText = header,
             FillWeight = weight,
-            MinimumWidth = minWidth,
+            MinimumWidth = Math.Max(minWidth, TextRenderer.MeasureText(header, Theme.SmallBold).Width + 30),
             SortMode = DataGridViewColumnSortMode.NotSortable,
             DefaultCellStyle = new DataGridViewCellStyle
             {
@@ -447,12 +462,17 @@ public sealed class MainForm : Form
         return column;
     }
 
+    private static int ButtonWidth(string text, int minimum)
+    {
+        return Math.Max(minimum, TextRenderer.MeasureText(text, Theme.Body).Width + 26);
+    }
+
     private ModernButton CreateActionButton(string text, bool danger = false)
     {
         return new ModernButton
         {
             Text = text,
-            Width = 62,
+            Width = ButtonWidth(text, 62),
             Height = 34,
             Margin = new Padding(6, 0, 0, 0),
             DangerStyle = danger
@@ -467,14 +487,14 @@ public sealed class MainForm : Form
             Font = Theme.Body
         };
 
-        _menuStart = new ToolStripMenuItem("启动任务");
-        _menuStop = new ToolStripMenuItem("停止任务");
-        _menuRestart = new ToolStripMenuItem("重启任务");
-        _menuEdit = new ToolStripMenuItem("编辑任务…");
-        _menuLogs = new ToolStripMenuItem("查看日志…");
-        _menuCopy = new ToolStripMenuItem("复制命令行");
-        _menuToggle = new ToolStripMenuItem("禁用任务");
-        _menuDelete = new ToolStripMenuItem("删除任务");
+        _menuStart = new ToolStripMenuItem(Loc.T("启动任务"));
+        _menuStop = new ToolStripMenuItem(Loc.T("停止任务"));
+        _menuRestart = new ToolStripMenuItem(Loc.T("重启任务"));
+        _menuEdit = new ToolStripMenuItem(Loc.T("编辑任务…"));
+        _menuLogs = new ToolStripMenuItem(Loc.T("查看日志…"));
+        _menuCopy = new ToolStripMenuItem(Loc.T("复制命令行"));
+        _menuToggle = new ToolStripMenuItem(Loc.T("禁用任务"));
+        _menuDelete = new ToolStripMenuItem(Loc.T("删除任务"));
 
         _menuStart.Click += (_, _) => WithSelected(id => _manager.StartTask(id));
         _menuStop.Click += (_, _) => WithSelected(_manager.StopTask);
@@ -513,16 +533,18 @@ public sealed class MainForm : Form
 
         _menuStart.Enabled = canStart;
         _menuStart.Text = has && info!.Task.AllowMultipleInstances && info.RunningCount > 0
-            ? "启动新实例"
-            : "启动任务";
+            ? Loc.T("启动新实例")
+            : Loc.T("启动任务");
         _menuStop.Enabled = running;
-        _menuStop.Text = info != null && info.RunningCount > 1 ? "停止全部实例" : "停止任务";
+        _menuStop.Text = info != null && info.RunningCount > 1
+            ? Loc.T("停止全部实例")
+            : Loc.T("停止任务");
         _menuRestart.Enabled = has && enabled;
         _menuEdit.Enabled = has;
         _menuLogs.Enabled = has;
         _menuCopy.Enabled = has;
         _menuToggle.Enabled = has;
-        _menuToggle.Text = enabled ? "禁用任务" : "启用任务";
+        _menuToggle.Text = enabled ? Loc.T("禁用任务") : Loc.T("启用任务");
         _menuDelete.Enabled = has;
     }
 
@@ -613,9 +635,9 @@ public sealed class MainForm : Form
             : "—";
         row.Cells[_lastRunColumn.Index].Value = task.LastStartTime?.ToString("MM-dd HH:mm:ss") ?? "—";
         row.Cells[_nextRunColumn.Index].Value = info.IsRunning
-            ? "运行中"
+            ? Loc.T("运行中")
             : info.RetryAt is DateTime retryAt
-                ? $"重试 {retryAt:HH:mm:ss}"
+                ? Loc.F("重试 {0}", retryAt.ToString("HH:mm:ss"))
                 : task.NextRunTime?.ToString("MM-dd HH:mm:ss") ?? "—";
         row.Cells[_exitColumn.Index].Value = task.LastExitCode?.ToString() ?? "—";
         row.Cells[_pidColumn.Index].Value = info.Pid?.ToString() ?? "—";
@@ -626,13 +648,13 @@ public sealed class MainForm : Form
         row.Cells[_instancesColumn.Index].Style.Font =
             info.RunningCount > 1 ? Theme.BodyBold : Theme.Body;
         row.Cells[_instancesColumn.Index].ToolTipText = info.RunningCount > 0
-            ? $"运行中 {info.RunningCount} 个 / 上限 {info.MaxInstances} 个"
+            ? Loc.F("运行中 {0} 个 / 上限 {1} 个", info.RunningCount, info.MaxInstances)
             : task.AllowMultipleInstances
-                ? $"未运行 · 多实例上限 {info.MaxInstances} 个"
-                : "未运行 · 单实例";
+                ? Loc.F("未运行 · 多实例上限 {0} 个", info.MaxInstances)
+                : Loc.T("未运行 · 单实例");
         row.Cells[_pidColumn.Index].ToolTipText = info.Pids.Count > 0
-            ? "PID：" + string.Join(", ", info.Pids)
-            : "未运行";
+            ? Loc.F("PID：{0}", string.Join(", ", info.Pids))
+            : Loc.T("未运行");
         row.Cells[_exitColumn.Index].Style.ForeColor =
             task.LastExitCode is int code && code != 0 ? Theme.Danger : Theme.Text;
         row.Cells[_exitColumn.Index].Style.Font =
@@ -640,12 +662,12 @@ public sealed class MainForm : Form
         row.Cells[_nextRunColumn.Index].Style.ForeColor =
             info.IsRunning ? Theme.Success : info.RetryAt != null ? Theme.Warning : Theme.Muted;
         row.Cells[_nextRunColumn.Index].ToolTipText = info.RetryAt is DateTime retry
-            ? $"失败后将在 {retry:yyyy-MM-dd HH:mm:ss} 重试"
+            ? Loc.F("失败后将在 {0} 重试", retry.ToString("yyyy-MM-dd HH:mm:ss"))
             : info.IsRunning
-                ? "正在运行"
+                ? Loc.T("正在运行")
                 : task.NextRunTime is DateTime next
-                    ? $"下次运行：{next:yyyy-MM-dd HH:mm:ss}"
-                    : "没有计划的下次运行";
+                    ? Loc.F("下次运行：{0}", next.ToString("yyyy-MM-dd HH:mm:ss"))
+                    : Loc.T("没有计划的下次运行");
         row.Cells[_lastRunColumn.Index].Style.ForeColor = Theme.Muted;
         row.Cells[_runsColumn.Index].Style.ForeColor = Theme.Muted;
         row.Cells[_pidColumn.Index].Style.ForeColor = Theme.Muted;
@@ -654,46 +676,48 @@ public sealed class MainForm : Form
         row.Cells[_hotkeyColumn.Index].Style.Font =
             string.IsNullOrWhiteSpace(task.Hotkey) ? Theme.Body : Theme.BodyBold;
         row.Cells[_hotkeyColumn.Index].ToolTipText = string.IsNullOrWhiteSpace(task.Hotkey)
-            ? "未设置全局快捷键"
-            : $"全局快捷键：{task.Hotkey}";
+            ? Loc.T("未设置全局快捷键")
+            : Loc.F("全局快捷键：{0}", task.Hotkey);
 
         var lastTip = task.LastStartTime.HasValue
-            ? $"开始：{task.LastStartTime:yyyy-MM-dd HH:mm:ss}"
-            : "尚未运行";
+            ? Loc.F("开始：{0}", task.LastStartTime.Value.ToString("yyyy-MM-dd HH:mm:ss"))
+            : Loc.T("尚未运行");
         if (task.LastEndTime.HasValue)
-            lastTip += $"\n结束：{task.LastEndTime:yyyy-MM-dd HH:mm:ss}";
+            lastTip += Loc.F("\n结束：{0}", task.LastEndTime.Value.ToString("yyyy-MM-dd HH:mm:ss"));
         if (task.LastDurationMs.HasValue)
-            lastTip += $"\n耗时：{TaskDefinition.FormatDuration(task.LastDurationMs.Value)}";
+            lastTip += Loc.F("\n耗时：{0}", TaskDefinition.FormatDuration(task.LastDurationMs.Value));
         if (!string.IsNullOrWhiteSpace(task.LastError))
-            lastTip += $"\n错误：{task.LastError}";
+            lastTip += Loc.F("\n错误：{0}", task.LastError);
         row.Cells[_lastRunColumn.Index].ToolTipText = lastTip;
 
-        var nameTip = $"任务：{task.Name}\nID：{task.Id}";
-        nameTip += $"\n运行方式：{(task.Headless ? "无头（隐藏窗口）" : "有头（显示窗口）")}";
+        var nameTip = Loc.F("任务：{0}\nID：{1}", task.Name, task.Id);
+        nameTip += Loc.F("\n运行方式：{0}",
+            task.Headless ? Loc.T("无头（隐藏窗口）") : Loc.T("有头（显示窗口）"));
         nameTip += task.AllowMultipleInstances
-            ? $"\n多实例：最多 {Math.Clamp(task.MaxInstances, 1, 99)} 个"
-            : "\n多实例：未启用";
+            ? Loc.F("\n多实例：最多 {0} 个", Math.Clamp(task.MaxInstances, 1, 99))
+            : Loc.T("\n多实例：未启用");
         if (task.RetryOnFailure)
-            nameTip += $"\n失败重试：每 {Math.Clamp(task.RetryIntervalSeconds, 1, 3600)} 秒";
+            nameTip += Loc.F("\n失败重试：每 {0} 秒", Math.Clamp(task.RetryIntervalSeconds, 1, 3600));
         if (!task.NotifyOnFailure)
-            nameTip += "\n失败通知：已关闭";
+            nameTip += Loc.T("\n失败通知：已关闭");
         if (!string.IsNullOrWhiteSpace(task.Hotkey))
-            nameTip += $"\n快捷键：{task.Hotkey}";
+            nameTip += Loc.F("\n快捷键：{0}", task.Hotkey);
         if (!string.IsNullOrWhiteSpace(task.WorkingDirectory))
-            nameTip += $"\n目录：{task.WorkingDirectory}";
+            nameTip += Loc.F("\n目录：{0}", task.WorkingDirectory);
         if (!string.IsNullOrWhiteSpace(task.LastError))
-            nameTip += $"\n最近错误：{task.LastError}";
+            nameTip += Loc.F("\n最近错误：{0}", task.LastError);
         if (!string.IsNullOrWhiteSpace(info.LastOutput))
         {
             var output = info.LastOutput.Length > 500
                 ? info.LastOutput[..500] + "…"
                 : info.LastOutput;
-            nameTip += $"\n最近输出：{output}";
+            nameTip += Loc.F("\n最近输出：{0}", output);
         }
 
         row.Cells[_nameColumn.Index].ToolTipText = nameTip;
         row.Cells[_scheduleColumn.Index].ToolTipText = task.RetryOnFailure
-            ? $"{task.ScheduleText}\n失败重试：每 {Math.Clamp(task.RetryIntervalSeconds, 1, 3600)} 秒"
+            ? Loc.F("{0}\n失败重试：每 {1} 秒",
+                task.ScheduleText, Math.Clamp(task.RetryIntervalSeconds, 1, 3600))
             : task.ScheduleText;
     }
 
@@ -704,11 +728,13 @@ public sealed class MainForm : Form
         var runningInstances = all.Sum(x => x.RunningCount);
         var disabled = all.Count(x => !x.Task.Enabled);
 
-        _subtitle.Text =
-            $"{all.Count} 个任务 · {runningTasks} 个运行中（{runningInstances} 个实例） · {disabled} 个已禁用";
+        _subtitle.Text = Loc.F(
+            "{0} 个任务 · {1} 个运行中（{2} 个实例） · {3} 个已禁用",
+            all.Count, runningTasks, runningInstances, disabled);
         _status.Text = filtered.Count == all.Count
-            ? $"共 {all.Count} 个任务 · 最后刷新 {DateTime.Now:HH:mm:ss}"
-            : $"显示 {filtered.Count} / {all.Count} 个任务 · 最后刷新 {DateTime.Now:HH:mm:ss}";
+            ? Loc.F("共 {0} 个任务 · 最后刷新 {1}", all.Count, DateTime.Now.ToString("HH:mm:ss"))
+            : Loc.F("显示 {0} / {1} 个任务 · 最后刷新 {2}",
+                filtered.Count, all.Count, DateTime.Now.ToString("HH:mm:ss"));
     }
 
     private void UpdateButtons()
@@ -775,11 +801,12 @@ public sealed class MainForm : Form
         var info = SelectedInfo();
         if (info == null) return;
 
-        var runningHint = info.IsRunning ? "\n\n该任务正在运行，删除前会先停止它。" : "";
+        var runningHint = info.IsRunning ? Loc.T("\n\n该任务正在运行，删除前会先停止它。") : "";
         var result = MessageBox.Show(
             this,
-            $"确定要删除任务“{info.Task.Name}”吗？{runningHint}\n\n对应的日志文件也会一并删除。",
-            "删除任务",
+            Loc.F("确定要删除任务“{0}”吗？{1}\n\n对应的日志文件也会一并删除。",
+                info.Task.Name, runningHint),
+            Loc.T("删除任务"),
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button2);
@@ -836,7 +863,7 @@ public sealed class MainForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "无法打开数据目录：\n" + ex.Message, "iCmd",
+            MessageBox.Show(this, Loc.T("无法打开数据目录：\n") + ex.Message, "iCmd",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -897,8 +924,8 @@ public sealed class MainForm : Form
         if (_grid.Rows.Count > 0) return;
 
         var message = _hasAnyTasks
-            ? "没有匹配的任务\n试试调整搜索或筛选条件"
-            : "暂无任务\n点击右上角“添加任务”创建第一个后台命令";
+            ? Loc.T("没有匹配的任务\n试试调整搜索或筛选条件")
+            : Loc.T("暂无任务\n点击右上角“添加任务”创建第一个后台命令");
 
         var rect = _grid.ClientRectangle;
         rect = new Rectangle(rect.X, rect.Y + _grid.ColumnHeadersHeight, rect.Width,
@@ -918,12 +945,12 @@ public sealed class MainForm : Form
     private static (string Text, Color Back, Color Fore) GetStatus(TaskInfo info)
     {
         if (info.IsRunning)
-            return ("运行中", Color.FromArgb(223, 246, 221), Theme.Success);
+            return (Loc.T("运行中"), Color.FromArgb(223, 246, 221), Theme.Success);
         if (!info.Task.Enabled)
-            return ("已禁用", Color.FromArgb(255, 244, 206), Theme.Warning);
+            return (Loc.T("已禁用"), Color.FromArgb(255, 244, 206), Theme.Warning);
         if (info.Task.LastExitCode is int code && code != 0)
-            return ("异常", Color.FromArgb(253, 231, 233), Theme.Danger);
-        return ("已停止", Color.FromArgb(240, 240, 242), Theme.Muted);
+            return (Loc.T("异常"), Color.FromArgb(253, 231, 233), Theme.Danger);
+        return (Loc.T("已停止"), Color.FromArgb(240, 240, 242), Theme.Muted);
     }
 
     protected override void OnResize(EventArgs e)

@@ -44,27 +44,27 @@ public sealed class NotificationService : IDisposable
         {
             Time = DateTime.Now,
             Level = level,
-            Title = Normalize(title, 128, "iCmd 通知"),
+            Title = Normalize(title, 128, Loc.T("iCmd 通知")),
             Message = Normalize(message, 4096, ""),
             Source = Normalize(source, 32, "iCmd")
         };
 
         if (!_settings.NotificationsEnabled)
         {
-            record.Note = "系统通知总开关已关闭";
+            record.Note = Loc.T("系统通知总开关已关闭");
         }
         else
         {
             var rule = _settings.GetRule(level);
             if (!rule.Enabled)
             {
-                record.Note = $"{NotificationLevels.DisplayName(level)}通知已关闭";
+                record.Note = Loc.F("{0}通知已关闭", NotificationLevels.DisplayName(level));
             }
             else if (!rule.IsAllowed(record.Time))
             {
                 record.Note = rule.WindowMode == NotificationWindowMode.AllowWithin
-                    ? "不在允许的时间段内"
-                    : "处于屏蔽时间段";
+                    ? Loc.T("不在允许的时间段内")
+                    : Loc.T("处于屏蔽时间段");
             }
             else
             {
@@ -78,7 +78,7 @@ public sealed class NotificationService : IDisposable
             if (handler == null)
             {
                 record.Shown = false;
-                record.Note = "通知显示通道不可用";
+                record.Note = Loc.T("通知显示通道不可用");
             }
             else
             {
@@ -89,7 +89,7 @@ public sealed class NotificationService : IDisposable
                 catch (Exception ex)
                 {
                     record.Shown = false;
-                    record.Note = "系统通知不可用：" + ex.Message;
+                    record.Note = Loc.T("系统通知不可用：") + ex.Message;
                 }
             }
         }

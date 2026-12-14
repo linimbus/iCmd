@@ -62,7 +62,8 @@ public sealed class HotkeyManager : NativeWindow, IDisposable
             var id = _nextId++;
             if (!RegisterHotKey(Handle, id, modifiers | Hotkeys.ModNoRepeat, virtualKey))
             {
-                failures.Add($"{task.Name}：{Hotkeys.Format(modifiers, virtualKey)} 已被其他程序占用");
+                failures.Add($"{task.Name}：" +
+                             Loc.F("{0} 已被其他程序占用", Hotkeys.Format(modifiers, virtualKey)));
                 continue;
             }
 

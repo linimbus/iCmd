@@ -10,6 +10,9 @@ public sealed class AppSettings
     /// <summary>设置结构版本，用于一次性迁移旧配置。</summary>
     public int SettingsVersion { get; set; }
 
+    /// <summary>界面语言代码；空字符串表示跟随系统。</summary>
+    public string Language { get; set; } = Loc.AutoCode;
+
     public bool NotifyOnFailure { get; set; } = true;
     public bool ShowStartupHint { get; set; } = true;
 
@@ -122,6 +125,9 @@ public static class DataStore
                     ? OutputEncodingKinds.Utf8
                     : task.OutputEncoding;
                 task.LastError = task.LastError ?? "";
+                task.BeforeRunNotifyMessage = task.BeforeRunNotifyMessage ?? "";
+                if (!Enum.IsDefined(task.BeforeRunNotifyLevel))
+                    task.BeforeRunNotifyLevel = NotificationLevel.Normal;
                 if (task.IntervalSeconds < 1) task.IntervalSeconds = 300;
                 if (task.TimeoutSeconds < 0) task.TimeoutSeconds = 0;
                 if (task.MaxInstances < 1) task.MaxInstances = 1;
@@ -134,7 +140,7 @@ public static class DataStore
         }
         catch (Exception ex)
         {
-            warning = "任务配置读取失败，原文件已备份，当前以空列表启动。\n" + ex.Message;
+            warning = Loc.T("任务配置读取失败，原文件已备份，当前以空列表启动。\n") + ex.Message;
             try
             {
                 File.Copy(TasksFile,
@@ -171,6 +177,7 @@ public static class DataStore
                 ? "0.0.0.0"
                 : settings.McpAddress.Trim();
             settings.McpToken ??= "";
+            settings.Language = Loc.Normalize(settings.Language) ?? Loc.AutoCode;
             settings.NotifyMinor ??= new NotificationLevelRule();
             settings.NotifyNormal ??= new NotificationLevelRule();
             settings.NotifyUrgent ??= new NotificationLevelRule();
