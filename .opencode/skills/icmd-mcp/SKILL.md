@@ -15,7 +15,9 @@ iCmd 内置一个**无会话（stateless）**的 MCP HTTP 服务，使用 JSON-R
 http://127.0.0.1:8765/mcp
 ```
 
-实际地址可在 iCmd 托盘菜单 → **设置…** → **MCP** 中查看。默认监听 `127.0.0.1`，端口 `8765`。
+实际地址可在 iCmd 托盘菜单 → **设置…** → **MCP** 中查看。默认绑定 `0.0.0.0`（所有 IPv4 网卡），端口 `8765`；本机访问使用 `127.0.0.1`。也支持 IPv6：`::` 为双栈（同时接受 IPv4），`::1` 仅本机 IPv6；使用 IPv6 地址时 URL 要写方括号，例如 `http://[::1]:8765/mcp`。
+
+首次监听非回环地址时，Windows 防火墙可能弹出允许提示；端口为独占绑定。若局域网无法连接，请先在防火墙提示中允许 iCmd。
 
 设置环境变量（bash / sh）：
 
@@ -137,7 +139,7 @@ Invoke-Mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVer
   "result": {
     "protocolVersion": "2025-06-18",
     "capabilities": { "tools": {} },
-    "serverInfo": { "name": "iCmd", "version": "1.3.0" },
+    "serverInfo": { "name": "iCmd", "version": "1.3.1" },
     "instructions": "..."
   }
 }
@@ -440,4 +442,4 @@ Invoke-Mcp '[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"m
 - **中文乱码或 JSON 解析失败**：请求体使用无 BOM 的 UTF-8 文件，并加 `--data-binary`；cmd 可先执行 `chcp 65001`。
 - **`shown=false`**：检查通知总开关、对应级别的启用状态、时间段规则；`note` 会说明原因。
 - **工具不存在/不可用**：到设置里打开对应权限。
-- **局域网访问失败**：监听地址需改为本机 IPv4 或 `0.0.0.0`，并放行防火墙；非回环监听通常需要管理员权限或 URL ACL。
+- **局域网访问失败**：确认监听地址是 `0.0.0.0`、`::` 或本机对应网卡的 IPv4/IPv6 地址，并在 Windows 防火墙提示中允许 iCmd；端口为独占绑定，被其他程序占用时服务无法启动。

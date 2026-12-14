@@ -7,6 +7,9 @@ namespace iCmd.Core;
 
 public sealed class AppSettings
 {
+    /// <summary>设置结构版本，用于一次性迁移旧配置。</summary>
+    public int SettingsVersion { get; set; }
+
     public bool NotifyOnFailure { get; set; } = true;
     public bool ShowStartupHint { get; set; } = true;
 
@@ -25,8 +28,8 @@ public sealed class AppSettings
     /// <summary>是否启用 MCP 服务。</summary>
     public bool McpEnabled { get; set; } = true;
 
-    /// <summary>MCP 监听地址，默认仅本机回环。</summary>
-    public string McpAddress { get; set; } = "127.0.0.1";
+    /// <summary>MCP 监听地址，默认监听所有 IPv4 网卡。</summary>
+    public string McpAddress { get; set; } = "0.0.0.0";
 
     /// <summary>MCP 监听端口。</summary>
     public int McpPort { get; set; } = 8765;
@@ -165,12 +168,23 @@ public static class DataStore
             var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
 
             settings.McpAddress = string.IsNullOrWhiteSpace(settings.McpAddress)
-                ? "127.0.0.1"
+                ? "0.0.0.0"
                 : settings.McpAddress.Trim();
             settings.McpToken ??= "";
             settings.NotifyMinor ??= new NotificationLevelRule();
             settings.NotifyNormal ??= new NotificationLevelRule();
             settings.NotifyUrgent ??= new NotificationLevelRule();
+
+            // 旧版本默认只监听 127.0.0.1；升级后一次性迁移到 0.0.0.0，便于局域网访问。
+            var migrated = false;
+            if (settings.SettingsVersion < 1)
+            {
+                if (string.Equals(settings.McpAddress, "127.0.0.1", StringComparison.OrdinalIgnoreCase))
+                    settings.McpAddress = "0.0.0.0";
+                settings.SettingsVersion = 1;
+                migrated = true;
+            }
+            if (migrated) SaveSettings(settings);
             return settings;
         }
         catch
@@ -184,6 +198,7 @@ public static class DataStore
         try
         {
             EnsureCreated();
+            if (settings.SettingsVersion < 1) settings.SettingsVersion = 1;
             WriteJson(SettingsFile, settings);
         }
         catch

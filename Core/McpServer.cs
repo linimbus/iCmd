@@ -11,12 +11,14 @@ namespace iCmd.Core;
 
 /// <summary>
 /// 基于 HTTP 的 MCP（Model Context Protocol）服务，使用 JSON-RPC 2.0。
-/// 只依赖框架自带的 HttpListener，不引入第三方包。
+/// 使用框架自带的 TcpListener 实现最小 HTTP/1.1 服务：直接占用端口，
+/// 支持绑定 0.0.0.0，并让 Windows 防火墙在首次监听时弹出允许提示。
 /// </summary>
 public sealed class McpServer : IDisposable
 {
     private const string ProtocolVersion = "2025-06-18";
     private const int MaxBodyBytes = 4 * 1024 * 1024;
+    private const int MaxHeaderBytes = 64 * 1024;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -29,7 +31,7 @@ public sealed class McpServer : IDisposable
     private readonly NotificationService? _notifications;
     private readonly object _gate = new();
 
-    private HttpListener? _listener;
+    private TcpListener? _listener;
     private CancellationTokenSource? _cts;
     private Task? _loop;
 
@@ -40,7 +42,7 @@ public sealed class McpServer : IDisposable
         _notifications = notifications;
     }
 
-    public bool IsRunning => _listener?.IsListening == true;
+    public bool IsRunning => _listener?.Server.IsBound == true;
 
     /// <summary>对外访问的 MCP 端点，例如 http://127.0.0.1:8765/mcp。</summary>
     public string Endpoint { get; private set; } = "";
@@ -54,36 +56,44 @@ public sealed class McpServer : IDisposable
             StopCore();
 
             var address = string.IsNullOrWhiteSpace(_settings.McpAddress)
-                ? "127.0.0.1"
+                ? "0.0.0.0"
                 : _settings.McpAddress.Trim();
             var port = _settings.McpPort is > 0 and <= 65535 ? _settings.McpPort : 8765;
+            var bindAddress = ResolveBindAddress(address);
 
-            var prefix = BuildPrefix(address, port);
-            HttpListener? listener = null;
+            TcpListener? listener = null;
             Exception? lastError = null;
 
             for (var attempt = 0; attempt < 3; attempt++)
             {
-                var candidate = new HttpListener();
-                candidate.Prefixes.Add(prefix);
+                var candidate = new TcpListener(bindAddress, port);
                 try
                 {
-                    candidate.Start();
+                    // SO_EXCLUSIVEADDRUSE：端口独占，其他进程不能重复绑定。
+                    candidate.Server.ExclusiveAddressUse = true;
+
+                    // :: 使用双栈，同时接受 IPv4 与 IPv6 连接。
+                    if (bindAddress.Equals(IPAddress.IPv6Any))
+                        candidate.Server.DualMode = true;
+
+                    candidate.Start(backlog: 128);
                     listener = candidate;
-                    break;
-                }
-                catch (HttpListenerException ex) when (ex.ErrorCode == 5)
-                {
-                    // 拒绝访问（通常是需要管理员权限或 URL ACL），重试没有意义。
-                    lastError = ex;
-                    try { candidate.Close(); } catch { }
                     break;
                 }
                 catch (Exception ex)
                 {
-                    // 端口刚释放时可能短暂冲突，稍后重试。
                     lastError = ex;
-                    try { candidate.Close(); } catch { }
+                    try { candidate.Stop(); } catch { }
+
+                    if (ex is SocketException socket &&
+                        socket.SocketErrorCode is SocketError.AddressAlreadyInUse
+                            or SocketError.AccessDenied
+                            or SocketError.AddressNotAvailable)
+                    {
+                        break;
+                    }
+
+                    // 端口刚释放时可能短暂冲突，稍后重试。
                     if (attempt < 2) Thread.Sleep(150);
                 }
             }
@@ -92,16 +102,16 @@ public sealed class McpServer : IDisposable
             {
                 LastError = lastError?.Message;
                 throw new InvalidOperationException(
-                    $"无法监听 {prefix}：{lastError?.Message}", lastError);
+                    BuildStartError(bindAddress, port, lastError), lastError);
             }
 
             _listener = listener;
-            Endpoint = $"{prefix.TrimEnd('/')}/mcp";
+            Endpoint = BuildEndpoint(bindAddress, port);
             LastError = null;
 
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
-            _loop = Task.Run(() => ListenLoopAsync(listener, token));
+            _loop = Task.Run(() => AcceptLoopAsync(listener, token));
         }
     }
 
@@ -116,34 +126,73 @@ public sealed class McpServer : IDisposable
     {
         try { _cts?.Cancel(); } catch { }
         try { _listener?.Stop(); } catch { }
-        try { _listener?.Close(); } catch { }
         _listener = null;
         try { _cts?.Dispose(); } catch { }
         _cts = null;
         _loop = null;
     }
 
-    private static string BuildPrefix(string address, int port)
+    private static IPAddress ResolveBindAddress(string address)
     {
         var host = address.Trim();
-        if (host is "0.0.0.0" or "*" or "+")
-            host = "+";
-        else if (IPAddress.TryParse(host, out var ip) && ip.AddressFamily == AddressFamily.InterNetworkV6)
-            host = $"[{host}]";
+        if (host.Length == 0 || host is "0.0.0.0" or "*" or "+")
+            return IPAddress.Any;
 
-        return $"http://{host}:{port}/";
+        if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+            return IPAddress.Loopback;
+
+        if (IPAddress.TryParse(host, out var ip))
+            return ip;
+
+        throw new InvalidOperationException($"监听地址无效：{address}");
     }
 
-    private async Task ListenLoopAsync(HttpListener listener, CancellationToken token)
+    private static string BuildEndpoint(IPAddress address, int port)
     {
-        while (!token.IsCancellationRequested && listener.IsListening)
+        var host = address.Equals(IPAddress.Any)
+            ? "127.0.0.1"
+            : address.Equals(IPAddress.IPv6Any)
+                ? "[::1]"
+                : address.AddressFamily == AddressFamily.InterNetworkV6
+                    ? $"[{EncodeHost(address)}]"
+                    : address.ToString();
+
+        return $"http://{host}:{port}/mcp";
+    }
+
+    private static string EncodeHost(IPAddress address) =>
+        address.ToString().Replace("%", "%25", StringComparison.Ordinal);
+
+    private static string BuildStartError(IPAddress address, int port, Exception? error)
+    {
+        var target = address.Equals(IPAddress.Any)
+            ? $"0.0.0.0:{port}"
+            : $"{address}:{port}";
+
+        var reason = error switch
         {
-            HttpListenerContext context;
+            SocketException socket when socket.SocketErrorCode == SocketError.AddressAlreadyInUse =>
+                "端口已被其他程序占用（当前为独占绑定），请更换端口或关闭占用程序。",
+            SocketException socket when socket.SocketErrorCode == SocketError.AccessDenied =>
+                "端口被系统保留或访问被拒绝，请更换端口。",
+            SocketException socket when socket.SocketErrorCode == SocketError.AddressNotAvailable =>
+                "监听地址不属于本机，请重新选择。",
+            _ => error?.Message ?? "未知错误。"
+        };
+
+        return $"无法在 {target} 上启动 MCP 服务：{reason}";
+    }
+
+    private async Task AcceptLoopAsync(TcpListener listener, CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            TcpClient client;
             try
             {
-                context = await listener.GetContextAsync().ConfigureAwait(false);
+                client = await listener.AcceptTcpClientAsync(token).ConfigureAwait(false);
             }
-            catch (HttpListenerException)
+            catch (OperationCanceledException)
             {
                 break;
             }
@@ -151,151 +200,480 @@ public sealed class McpServer : IDisposable
             {
                 break;
             }
-            catch (InvalidOperationException)
+            catch (SocketException)
             {
                 break;
             }
 
-            _ = Task.Run(() => HandleRequestAsync(context), CancellationToken.None);
+            _ = Task.Run(() => HandleClientAsync(client, token), CancellationToken.None);
         }
     }
 
-    private async Task HandleRequestAsync(HttpListenerContext context)
+    private async Task HandleClientAsync(TcpClient client, CancellationToken serverToken)
     {
-        var request = context.Request;
-        var response = context.Response;
-
-        try
-        {
-            if (!string.Equals(request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
-            {
-                response.StatusCode = 405;
-                response.AddHeader("Allow", "POST");
-                response.Close();
-                return;
-            }
-
-            if (!IsAllowedOrigin(request))
-            {
-                response.StatusCode = 403;
-                response.Close();
-                return;
-            }
-
-            if (!IsAuthenticated(request))
-            {
-                response.StatusCode = 401;
-                response.AddHeader("WWW-Authenticate", "Basic realm=\"iCmd MCP\", charset=\"UTF-8\"");
-                response.Close();
-                return;
-            }
-
-            if (request.ContentLength64 > MaxBodyBytes)
-            {
-                response.StatusCode = 413;
-                response.Close();
-                return;
-            }
-
-            string body;
-            using (var reader = new StreamReader(
-                       request.InputStream,
-                       request.ContentEncoding ?? Encoding.UTF8,
-                       detectEncodingFromByteOrderMarks: true))
-            {
-                body = await reader.ReadToEndAsync().ConfigureAwait(false);
-            }
-
-            JsonNode? node;
-            try
-            {
-                node = JsonNode.Parse(body);
-            }
-            catch (JsonException)
-            {
-                await WriteJsonAsync(response, ErrorResponse(null, -32700, "JSON 解析失败"))
-                    .ConfigureAwait(false);
-                return;
-            }
-
-            if (node is JsonArray batch)
-            {
-                var replies = new JsonArray();
-                foreach (var item in batch)
-                {
-                    var reply = ProcessMessage(item);
-                    if (reply != null) replies.Add(reply);
-                }
-
-                if (replies.Count == 0)
-                {
-                    response.StatusCode = 202;
-                    response.Close();
-                    return;
-                }
-
-                await WriteJsonAsync(response, replies).ConfigureAwait(false);
-                return;
-            }
-
-            var single = ProcessMessage(node);
-            if (single == null)
-            {
-                // 通知（notifications/*）不需要响应体。
-                response.StatusCode = 202;
-                response.Close();
-                return;
-            }
-
-            await WriteJsonAsync(response, single).ConfigureAwait(false);
-        }
-        catch
+        using (client)
         {
             try
             {
-                response.StatusCode = 500;
-                response.Close();
+                client.NoDelay = true;
+
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(serverToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                var token = timeout.Token;
+
+                var stream = client.GetStream();
+                var request = await ReadRequestHeadAsync(stream, token).ConfigureAwait(false);
+                if (request == null) return;
+
+                await HandleRequestAsync(stream, request, token).ConfigureAwait(false);
+            }
+            catch (HttpStatusException ex)
+            {
+                await TryWriteStatusAsync(client, ex.StatusCode).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // 客户端超时或服务已停止
             }
             catch
             {
-                // 连接已断开
+                await TryWriteStatusAsync(client, 500).ConfigureAwait(false);
             }
         }
     }
 
-    private static async Task WriteJsonAsync(HttpListenerResponse response, JsonNode node)
+    private static async Task<RequestHead?> ReadRequestHeadAsync(
+        NetworkStream stream,
+        CancellationToken token)
     {
-        var bytes = Encoding.UTF8.GetBytes(node.ToJsonString(JsonOptions));
-        response.StatusCode = 200;
-        response.ContentType = "application/json; charset=utf-8";
-        response.ContentLength64 = bytes.Length;
-        await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
-        response.Close();
+        var buffer = new byte[8192];
+        using var accumulated = new MemoryStream();
+
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false);
+            if (read == 0) return null;
+
+            accumulated.Write(buffer, 0, read);
+            if (accumulated.Length > MaxHeaderBytes)
+                throw new HttpStatusException(431);
+
+            var data = accumulated.GetBuffer();
+            var headerEnd = FindHeaderEnd(data, (int)accumulated.Length);
+            if (headerEnd < 0) continue;
+
+            var prefixStart = headerEnd + 4;
+            var prefixLength = (int)accumulated.Length - prefixStart;
+            var prefix = new byte[prefixLength];
+            Buffer.BlockCopy(data, prefixStart, prefix, 0, prefixLength);
+
+            var headerText = Encoding.ASCII.GetString(data, 0, headerEnd);
+            return ParseRequestHead(headerText, prefix);
+        }
     }
 
-    private static bool IsAllowedOrigin(HttpListenerRequest request)
+    private static int FindHeaderEnd(byte[] data, int length)
     {
-        var origin = request.Headers["Origin"];
-        if (string.IsNullOrWhiteSpace(origin)) return true;
+        for (var i = 3; i < length; i++)
+        {
+            if (data[i - 3] == '\r' && data[i - 2] == '\n' &&
+                data[i - 1] == '\r' && data[i] == '\n')
+            {
+                return i - 3;
+            }
+        }
+
+        return -1;
+    }
+
+    private static RequestHead ParseRequestHead(string text, byte[] prefix)
+    {
+        var lines = text.Split("\r\n", StringSplitOptions.None);
+        if (lines.Length == 0)
+            throw new HttpStatusException(400);
+
+        var requestLine = lines[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (requestLine.Length < 2)
+            throw new HttpStatusException(400);
+
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 1; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            if (line.Length == 0) continue;
+
+            var separator = line.IndexOf(':');
+            if (separator <= 0)
+                throw new HttpStatusException(400);
+
+            var name = line[..separator].Trim();
+            var value = line[(separator + 1)..].Trim();
+            if (name.Length == 0)
+                throw new HttpStatusException(400);
+
+            if (headers.TryGetValue(name, out var existing))
+                headers[name] = existing + ", " + value;
+            else
+                headers[name] = value;
+        }
+
+        headers.TryGetValue("Host", out var host);
+        return new RequestHead(requestLine[0], requestLine[1], host ?? "", headers, prefix);
+    }
+
+    private async Task HandleRequestAsync(
+        NetworkStream stream,
+        RequestHead request,
+        CancellationToken token)
+    {
+        if (!string.Equals(request.Method, "POST", StringComparison.OrdinalIgnoreCase))
+        {
+            await WriteStatusAsync(stream, 405, new[] { "Allow: POST" }, token)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        if (!IsMcpPath(request.Target))
+        {
+            await WriteStatusAsync(stream, 404, null, token).ConfigureAwait(false);
+            return;
+        }
+
+        if (!IsAllowedOrigin(request))
+        {
+            await WriteStatusAsync(stream, 403, null, token).ConfigureAwait(false);
+            return;
+        }
+
+        if (!IsAuthenticated(request.Headers))
+        {
+            await WriteStatusAsync(
+                    stream,
+                    401,
+                    new[] { "WWW-Authenticate: Basic realm=\"iCmd MCP\", charset=\"UTF-8\"" },
+                    token)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        var contentLength = GetContentLength(request.Headers);
+        if (contentLength > MaxBodyBytes)
+            throw new HttpStatusException(413);
+
+        var chunked = HasChunkedBody(request.Headers);
+        if (HasExpectContinue(request.Headers))
+            await WriteContinueAsync(stream, token).ConfigureAwait(false);
+
+        var bodyReader = new BodyReader(stream, request.Prefix);
+        var body = await ReadBodyAsync(bodyReader, contentLength, chunked, token)
+            .ConfigureAwait(false);
+        var bodyText = DecodeBody(body);
+
+        JsonNode? node;
+        try
+        {
+            node = JsonNode.Parse(bodyText);
+        }
+        catch (JsonException)
+        {
+            await WriteJsonAsync(stream, ErrorResponse(null, -32700, "JSON 解析失败"), token)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        if (node is JsonArray batch)
+        {
+            var replies = new JsonArray();
+            foreach (var item in batch)
+            {
+                var reply = ProcessMessage(item);
+                if (reply != null) replies.Add(reply);
+            }
+
+            if (replies.Count == 0)
+            {
+                await WriteStatusAsync(stream, 202, null, token).ConfigureAwait(false);
+                return;
+            }
+
+            await WriteJsonAsync(stream, replies, token).ConfigureAwait(false);
+            return;
+        }
+
+        var single = ProcessMessage(node);
+        if (single == null)
+        {
+            // 通知（notifications/*）不需要响应体。
+            await WriteStatusAsync(stream, 202, null, token).ConfigureAwait(false);
+            return;
+        }
+
+        await WriteJsonAsync(stream, single, token).ConfigureAwait(false);
+    }
+
+    private static bool IsMcpPath(string target)
+    {
+        var path = target;
+        var query = path.IndexOf('?');
+        if (query >= 0) path = path[..query];
+        var hash = path.IndexOf('#');
+        if (hash >= 0) path = path[..hash];
+
+        return path.Equals("/mcp", StringComparison.OrdinalIgnoreCase) ||
+               path.Equals("/mcp/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static long? GetContentLength(Dictionary<string, string> headers)
+    {
+        if (!headers.TryGetValue("Content-Length", out var value))
+            return null;
+
+        var first = value.Split(',')[0].Trim();
+        if (!long.TryParse(first, NumberStyles.Integer, CultureInfo.InvariantCulture, out var length) ||
+            length < 0)
+        {
+            throw new HttpStatusException(400);
+        }
+
+        return length;
+    }
+
+    private static bool HasChunkedBody(Dictionary<string, string> headers) =>
+        headers.TryGetValue("Transfer-Encoding", out var value) &&
+        value.Contains("chunked", StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasExpectContinue(Dictionary<string, string> headers) =>
+        headers.TryGetValue("Expect", out var value) &&
+        value.Contains("100-continue", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<byte[]> ReadBodyAsync(
+        BodyReader reader,
+        long? contentLength,
+        bool chunked,
+        CancellationToken token)
+    {
+        if (chunked)
+            return await ReadChunkedBodyAsync(reader, token).ConfigureAwait(false);
+
+        if (!contentLength.HasValue || contentLength.Value == 0)
+            return Array.Empty<byte>();
+
+        if (contentLength.Value > MaxBodyBytes)
+            throw new HttpStatusException(413);
+
+        return await reader.ReadExactlyAsync((int)contentLength.Value, token)
+            .ConfigureAwait(false);
+    }
+
+    private static async Task<byte[]> ReadChunkedBodyAsync(
+        BodyReader reader,
+        CancellationToken token)
+    {
+        using var output = new MemoryStream();
+
+        while (true)
+        {
+            var line = await reader.ReadLineAsync(256, token).ConfigureAwait(false);
+            var separator = line.IndexOf(';');
+            var sizeText = (separator >= 0 ? line[..separator] : line).Trim();
+
+            if (!int.TryParse(
+                    sizeText,
+                    NumberStyles.HexNumber,
+                    CultureInfo.InvariantCulture,
+                    out var size) ||
+                size < 0)
+            {
+                throw new HttpStatusException(400);
+            }
+
+            if (size == 0)
+            {
+                while (true)
+                {
+                    var trailer = await reader.ReadLineAsync(8192, token).ConfigureAwait(false);
+                    if (trailer.Length == 0) break;
+                }
+
+                break;
+            }
+
+            if (output.Length + size > MaxBodyBytes)
+                throw new HttpStatusException(413);
+
+            var chunk = await reader.ReadExactlyAsync(size, token).ConfigureAwait(false);
+            output.Write(chunk, 0, chunk.Length);
+
+            var terminator = await reader.ReadLineAsync(2, token).ConfigureAwait(false);
+            if (terminator.Length != 0)
+                throw new HttpStatusException(400);
+        }
+
+        return output.ToArray();
+    }
+
+    private static string DecodeBody(byte[] body)
+    {
+        var text = Encoding.UTF8.GetString(body);
+        return text.Length > 0 && text[0] == '\uFEFF' ? text[1..] : text;
+    }
+
+    private static async Task WriteJsonAsync(
+        NetworkStream stream,
+        JsonNode node,
+        CancellationToken token)
+    {
+        var bytes = Encoding.UTF8.GetBytes(node.ToJsonString(JsonOptions));
+        await WriteResponseAsync(
+                stream,
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                bytes,
+                null,
+                token)
+            .ConfigureAwait(false);
+    }
+
+    private static async Task WriteStatusAsync(
+        NetworkStream stream,
+        int status,
+        string[]? headers,
+        CancellationToken token)
+    {
+        await WriteResponseAsync(
+                stream,
+                status,
+                ReasonPhrase(status),
+                null,
+                Array.Empty<byte>(),
+                headers,
+                token)
+            .ConfigureAwait(false);
+    }
+
+    private static async Task WriteResponseAsync(
+        NetworkStream stream,
+        int status,
+        string reason,
+        string? contentType,
+        byte[] body,
+        string[]? headers,
+        CancellationToken token)
+    {
+        var builder = new StringBuilder();
+        builder.Append("HTTP/1.1 ").Append(status).Append(' ').Append(reason).Append("\r\n");
+        builder.Append("Connection: close\r\n");
+        builder.Append("Content-Length: ").Append(body.Length).Append("\r\n");
+        if (contentType != null)
+            builder.Append("Content-Type: ").Append(contentType).Append("\r\n");
+        if (headers != null)
+        {
+            foreach (var header in headers)
+                builder.Append(header).Append("\r\n");
+        }
+        builder.Append("\r\n");
+
+        var headerBytes = Encoding.ASCII.GetBytes(builder.ToString());
+        await stream.WriteAsync(headerBytes, token).ConfigureAwait(false);
+        if (body.Length > 0)
+            await stream.WriteAsync(body, token).ConfigureAwait(false);
+        await stream.FlushAsync(token).ConfigureAwait(false);
+    }
+
+    private static async Task WriteContinueAsync(NetworkStream stream, CancellationToken token)
+    {
+        var bytes = Encoding.ASCII.GetBytes("HTTP/1.1 100 Continue\r\n\r\n");
+        await stream.WriteAsync(bytes, token).ConfigureAwait(false);
+        await stream.FlushAsync(token).ConfigureAwait(false);
+    }
+
+    private static async Task TryWriteStatusAsync(TcpClient client, int status)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await WriteStatusAsync(client.GetStream(), status, null, timeout.Token)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            // 连接已断开
+        }
+    }
+
+    private static string ReasonPhrase(int status) => status switch
+    {
+        200 => "OK",
+        202 => "Accepted",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        413 => "Payload Too Large",
+        431 => "Request Header Fields Too Large",
+        _ => "Internal Server Error"
+    };
+
+    private static bool IsAllowedOrigin(RequestHead request)
+    {
+        if (!request.Headers.TryGetValue("Origin", out var origin) ||
+            string.IsNullOrWhiteSpace(origin))
+        {
+            return true;
+        }
 
         if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
-        if (uri.Host is "localhost" or "127.0.0.1" or "::1") return true;
-        return string.Equals(uri.Host, request.Url?.Host, StringComparison.OrdinalIgnoreCase);
+
+        var originHost = uri.DnsSafeHost;
+        if (originHost.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
+        if (IPAddress.TryParse(originHost, out var originIp) && IPAddress.IsLoopback(originIp))
+            return true;
+
+        var requestHost = GetHostName(request.Host);
+        if (requestHost.Length == 0) return false;
+
+        if (IPAddress.TryParse(requestHost, out var requestIp) &&
+            IPAddress.TryParse(originHost, out var parsedOriginIp))
+        {
+            return requestIp.Equals(parsedOriginIp);
+        }
+
+        return string.Equals(originHost, requestHost, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string GetHostName(string hostHeader)
+    {
+        var host = hostHeader.Trim();
+        if (host.Length == 0) return "";
+
+        if (host[0] == '[')
+        {
+            var end = host.IndexOf(']');
+            return end > 1 ? host[1..end] : host;
+        }
+
+        var colon = host.LastIndexOf(':');
+        return colon > 0 && host.IndexOf(':') == colon ? host[..colon] : host;
     }
 
     /// <summary>
     /// Basic 认证：用户名可任意，密码为访问令牌；同时兼容 Bearer 令牌。
     /// 未启用认证或令牌为空时按设置放行/拒绝。
     /// </summary>
-    private bool IsAuthenticated(HttpListenerRequest request)
+    private bool IsAuthenticated(Dictionary<string, string> headers)
     {
         if (!_settings.McpAuthEnabled) return true;
 
         var token = (_settings.McpToken ?? "").Trim();
         if (token.Length == 0) return false;
 
-        var header = request.Headers["Authorization"];
-        if (string.IsNullOrWhiteSpace(header)) return false;
+        if (!headers.TryGetValue("Authorization", out var header) ||
+            string.IsNullOrWhiteSpace(header))
+        {
+            return false;
+        }
 
         const string basic = "Basic ";
         const string bearer = "Bearer ";
@@ -328,6 +706,95 @@ public sealed class McpServer : IDisposable
         var expectedBytes = Encoding.UTF8.GetBytes(expected);
         return actualBytes.Length == expectedBytes.Length &&
                CryptographicOperations.FixedTimeEquals(actualBytes, expectedBytes);
+    }
+
+    private sealed record RequestHead(
+        string Method,
+        string Target,
+        string Host,
+        Dictionary<string, string> Headers,
+        byte[] Prefix);
+
+    private sealed class BodyReader
+    {
+        private readonly NetworkStream _stream;
+        private readonly byte[] _prefix;
+        private readonly byte[] _single = new byte[1];
+        private int _prefixPosition;
+
+        public BodyReader(NetworkStream stream, byte[] prefix)
+        {
+            _stream = stream;
+            _prefix = prefix;
+        }
+
+        public async ValueTask<int> ReadAsync(Memory<byte> destination, CancellationToken token)
+        {
+            if (_prefixPosition < _prefix.Length)
+            {
+                var count = Math.Min(destination.Length, _prefix.Length - _prefixPosition);
+                _prefix.AsMemory(_prefixPosition, count).CopyTo(destination);
+                _prefixPosition += count;
+                return count;
+            }
+
+            return await _stream.ReadAsync(destination, token).ConfigureAwait(false);
+        }
+
+        public async Task<byte[]> ReadExactlyAsync(int count, CancellationToken token)
+        {
+            if (count == 0) return Array.Empty<byte>();
+
+            var buffer = new byte[count];
+            var offset = 0;
+            while (offset < count)
+            {
+                var read = await ReadAsync(buffer.AsMemory(offset, count - offset), token)
+                    .ConfigureAwait(false);
+                if (read == 0) throw new HttpStatusException(400);
+                offset += read;
+            }
+
+            return buffer;
+        }
+
+        public async ValueTask<int> ReadByteAsync(CancellationToken token)
+        {
+            if (_prefixPosition < _prefix.Length)
+                return _prefix[_prefixPosition++];
+
+            var read = await _stream.ReadAsync(_single.AsMemory(), token).ConfigureAwait(false);
+            return read == 0 ? -1 : _single[0];
+        }
+
+        public async Task<string> ReadLineAsync(int maxLength, CancellationToken token)
+        {
+            var builder = new StringBuilder(Math.Min(maxLength, 64));
+            while (builder.Length <= maxLength)
+            {
+                var value = await ReadByteAsync(token).ConfigureAwait(false);
+                if (value < 0) throw new HttpStatusException(400);
+                if (value == '\n')
+                {
+                    var text = builder.ToString();
+                    return text.EndsWith('\r') ? text[..^1] : text;
+                }
+
+                builder.Append((char)value);
+            }
+
+            throw new HttpStatusException(400);
+        }
+    }
+
+    private sealed class HttpStatusException : Exception
+    {
+        public HttpStatusException(int statusCode) : base($"HTTP {statusCode}")
+        {
+            StatusCode = statusCode;
+        }
+
+        public int StatusCode { get; }
     }
 
     private JsonObject? ProcessMessage(JsonNode? node)
@@ -998,9 +1465,14 @@ public sealed class McpServer : IDisposable
         var host = (address ?? "").Trim();
         if (host.Length == 0 || host is "0.0.0.0" or "*" or "+")
             host = "127.0.0.1";
-        else if (host.Contains(':', StringComparison.Ordinal) &&
-                 !(host.StartsWith('[') && host.EndsWith(']')))
-            host = $"[{host}]";
+        else if (host == "::")
+            host = "[::1]";
+        else if (host.Contains(':', StringComparison.Ordinal))
+        {
+            host = host.Replace("%", "%25", StringComparison.Ordinal);
+            if (!(host.StartsWith('[') && host.EndsWith(']')))
+                host = $"[{host}]";
+        }
 
         var server = new JsonObject
         {

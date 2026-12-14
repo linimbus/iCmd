@@ -327,7 +327,7 @@ public sealed class SettingsForm : Form
         AddRow(listenTable, "监听地址", _addressCombo);
         AddRow(listenTable, "监听端口", portRow);
         AddWide(listenTable, CreateHintLabel(
-            "地址列表会自动列出本机 IPv4。默认 127.0.0.1 仅本机可访问；0.0.0.0 表示所有网卡，可能需要管理员权限。"));
+            "地址列表会自动列出本机 IPv4/IPv6。默认 0.0.0.0 监听所有 IPv4 网卡；:: 为 IPv6 双栈（同时接受 IPv4）。首次监听时 Windows 防火墙可能弹出允许提示；端口为独占绑定。仅本机使用可改为 127.0.0.1 或 ::1。"));
         AddSection(content, listen);
 
         _mcpAuthCheck = CreateCheckBox("启用 Basic 认证");
@@ -453,7 +453,7 @@ public sealed class SettingsForm : Form
 
         var addresses = GetLocalAddresses();
         var current = string.IsNullOrWhiteSpace(_settings.McpAddress)
-            ? "127.0.0.1"
+            ? "0.0.0.0"
             : _settings.McpAddress.Trim();
 
         if (!addresses.Contains(current, StringComparer.OrdinalIgnoreCase))
@@ -462,7 +462,7 @@ public sealed class SettingsForm : Form
         _addressCombo.Items.Clear();
         _addressCombo.Items.AddRange(addresses.Cast<object>().ToArray());
         _addressCombo.SelectedItem = addresses.FirstOrDefault(
-            a => string.Equals(a, current, StringComparison.OrdinalIgnoreCase)) ?? "127.0.0.1";
+            a => string.Equals(a, current, StringComparison.OrdinalIgnoreCase)) ?? "0.0.0.0";
 
         _portValue.Value = Math.Clamp(
             (decimal)(_settings.McpPort is > 0 and <= 65535 ? _settings.McpPort : 8765),
@@ -530,7 +530,7 @@ public sealed class SettingsForm : Form
             _tokenBox.Text = token;
         }
 
-        var address = _addressCombo.SelectedItem?.ToString() ?? "127.0.0.1";
+        var address = _addressCombo.SelectedItem?.ToString() ?? "0.0.0.0";
         var port = (int)_portValue.Value;
 
         try
@@ -556,7 +556,7 @@ public sealed class SettingsForm : Form
 
     private void Apply()
     {
-        var address = _addressCombo.SelectedItem?.ToString()?.Trim() ?? "127.0.0.1";
+        var address = _addressCombo.SelectedItem?.ToString()?.Trim() ?? "0.0.0.0";
         if (!IsValidAddress(address))
         {
             MessageBox.Show(
@@ -751,7 +751,7 @@ public sealed class SettingsForm : Form
 
     private static List<string> GetLocalAddresses()
     {
-        var result = new List<string> { "127.0.0.1", "0.0.0.0" };
+        var result = new List<string> { "0.0.0.0", "::", "127.0.0.1", "::1" };
 
         try
         {
@@ -762,9 +762,20 @@ public sealed class SettingsForm : Form
 
                 foreach (var info in nic.GetIPProperties().UnicastAddresses)
                 {
-                    if (info.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                    if (info.Address.AddressFamily is not
+                        (AddressFamily.InterNetwork or AddressFamily.InterNetworkV6))
+                    {
+                        continue;
+                    }
+
+                    if (info.Address.AddressFamily == AddressFamily.InterNetworkV6 &&
+                        info.Address.IsIPv6Multicast)
+                    {
+                        continue;
+                    }
+
                     var text = info.Address.ToString();
-                    if (text == "127.0.0.1") continue;
+                    if (text is "127.0.0.1" or "::1") continue;
                     if (!result.Contains(text, StringComparer.OrdinalIgnoreCase))
                         result.Add(text);
                 }
