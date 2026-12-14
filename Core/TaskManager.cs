@@ -16,6 +16,7 @@ public sealed class TaskManager : IDisposable
 
     public event EventHandler? Changed;
     public event EventHandler<TaskFailedEventArgs>? TaskFailed;
+    public event EventHandler<TaskSucceededEventArgs>? TaskSucceeded;
 
     public string? LoadWarning { get; }
 
@@ -201,6 +202,7 @@ public sealed class TaskManager : IDisposable
             task.Enabled = edited.Enabled;
             task.RunOnStartup = edited.RunOnStartup;
             task.NotifyOnFailure = edited.NotifyOnFailure;
+            task.NotifyOnSuccess = edited.NotifyOnSuccess;
             task.Headless = edited.Headless;
             task.AllowMultipleInstances = edited.AllowMultipleInstances;
             task.MaxInstances = Math.Clamp(edited.MaxInstances, 1, 99);
@@ -747,6 +749,7 @@ public sealed class TaskManager : IDisposable
             }
 
             TaskFailedEventArgs? failure = null;
+            TaskSucceededEventArgs? success = null;
             var changed = false;
 
             lock (_gate)
@@ -812,6 +815,10 @@ public sealed class TaskManager : IDisposable
                             : $"进程退出码 {exitCode}";
                         failure ??= new TaskFailedEventArgs(task.Clone(), exitCode, message);
                     }
+                    else if (!stopped && !restart && exitCode == 0)
+                    {
+                        success = new TaskSucceededEventArgs(task.Clone(), durationMs);
+                    }
                 }
 
                 if (runtime.Instances.Count == 0)
@@ -831,6 +838,7 @@ public sealed class TaskManager : IDisposable
             process.Dispose();
 
             if (failure != null) RaiseFailed(failure);
+            if (success != null) RaiseSucceeded(success);
             if (changed) RaiseChanged();
         }
         catch
@@ -1202,6 +1210,18 @@ public sealed class TaskManager : IDisposable
         try
         {
             TaskFailed?.Invoke(this, args);
+        }
+        catch
+        {
+            // 通知失败不影响任务
+        }
+    }
+
+    private void RaiseSucceeded(TaskSucceededEventArgs args)
+    {
+        try
+        {
+            TaskSucceeded?.Invoke(this, args);
         }
         catch
         {

@@ -18,6 +18,8 @@ public sealed class TrayAppContext : ApplicationContext
     private readonly System.Windows.Forms.Timer _statusTimer;
     private readonly AppSettings _settings;
     private readonly HotkeyManager _hotkeys;
+    private readonly NotificationService _notifications;
+    private readonly System.Windows.Forms.Timer _notificationIconTimer;
 
     private McpServer? _mcp;
 
@@ -36,8 +38,12 @@ public sealed class TrayAppContext : ApplicationContext
 
         _settings = DataStore.LoadSettings();
 
+        _notifications = new NotificationService(_settings);
+        _notifications.DisplayRequested += OnNotificationRequested;
+
         _manager = new TaskManager();
         _manager.TaskFailed += OnTaskFailed;
+        _manager.TaskSucceeded += OnTaskSucceeded;
         _manager.Changed += (_, _) => Post(ApplyHotkeys);
 
         _hotkeys = new HotkeyManager();
@@ -65,6 +71,9 @@ public sealed class TrayAppContext : ApplicationContext
         _statusTimer = new System.Windows.Forms.Timer { Interval = 1500 };
         _statusTimer.Tick += (_, _) => UpdateTrayText();
         _statusTimer.Start();
+
+        _notificationIconTimer = new System.Windows.Forms.Timer { Interval = 7000 };
+        _notificationIconTimer.Tick += (_, _) => RestoreTrayIcon();
 
         _activateThread = new Thread(ActivationLoop)
         {
@@ -117,6 +126,9 @@ public sealed class TrayAppContext : ApplicationContext
         var settings = new ToolStripMenuItem("设置…");
         settings.Click += (_, _) => ShowSettings();
 
+        var notifications = new ToolStripMenuItem("通知记录…");
+        notifications.Click += (_, _) => ShowNotifications();
+
         var openData = new ToolStripMenuItem("打开数据目录");
         openData.Click += (_, _) => OpenDataDirectory();
 
@@ -136,6 +148,7 @@ public sealed class TrayAppContext : ApplicationContext
             _hotkeyMenu,
             new ToolStripSeparator(),
             settings,
+            notifications,
             openData,
             about,
             new ToolStripSeparator(),
@@ -284,11 +297,21 @@ public sealed class TrayAppContext : ApplicationContext
 
     private void ShowSettings()
     {
-        using var form = new SettingsForm(_settings);
+        using var form = new SettingsForm(_settings, _notifications);
         var owner = OwnerWindow;
         var result = owner == null ? form.ShowDialog() : form.ShowDialog(owner);
         if (result == DialogResult.OK)
             StartMcp(notify: true);
+    }
+
+    private void ShowNotifications()
+    {
+        if (_exiting) return;
+
+        using var form = new NotificationsForm(_notifications);
+        var owner = OwnerWindow;
+        if (owner == null) form.ShowDialog();
+        else form.ShowDialog(owner);
     }
 
     private void StartMcp(bool notify)
@@ -298,7 +321,7 @@ public sealed class TrayAppContext : ApplicationContext
 
         if (!_settings.McpEnabled) return;
 
-        var server = new McpServer(_manager, _settings);
+        var server = new McpServer(_manager, _settings, _notifications);
         try
         {
             server.Start();
@@ -366,7 +389,80 @@ public sealed class TrayAppContext : ApplicationContext
     {
         if (!_settings.NotifyOnFailure || !e.Task.NotifyOnFailure) return;
 
-        ShowBalloon($"任务失败 · {e.Task.Name}", e.Message, ToolTipIcon.Warning);
+        _notifications.Send(
+            NotificationLevel.Normal,
+            $"任务失败 · {e.Task.Name}",
+            e.Message,
+            "任务");
+    }
+
+    private void OnTaskSucceeded(object? sender, TaskSucceededEventArgs e)
+    {
+        if (_exiting || !e.Task.NotifyOnSuccess) return;
+
+        _notifications.Send(
+            NotificationLevel.Minor,
+            $"任务完成 · {e.Task.Name}",
+            $"命令执行成功，耗时 {TaskDefinition.FormatDuration(e.DurationMs)}。",
+            "任务");
+    }
+
+    private void OnNotificationRequested(NotificationRecord record)
+    {
+        Post(() => ShowNotificationBalloon(record));
+    }
+
+    private void ShowNotificationBalloon(NotificationRecord record)
+    {
+        if (_exiting) return;
+
+        try
+        {
+            _tray.Icon = AppIcons.ForLevel(record.Level);
+            _tray.Text = $"iCmd · {NotificationLevels.DisplayName(record.Level)}通知";
+            _tray.ShowBalloonTip(
+                6000,
+                Truncate(record.Title, 63),
+                Truncate(record.Message, 255),
+                MapLevelIcon(record.Level));
+
+            _notificationIconTimer.Stop();
+            _notificationIconTimer.Start();
+        }
+        catch
+        {
+            // 系统通知不可用时忽略
+        }
+    }
+
+    private void RestoreTrayIcon()
+    {
+        _notificationIconTimer.Stop();
+        if (_exiting) return;
+
+        try
+        {
+            _tray.Icon = AppIcons.Small;
+        }
+        catch
+        {
+            // 托盘图标恢复失败不影响运行
+        }
+
+        UpdateTrayText();
+    }
+
+    private static ToolTipIcon MapLevelIcon(NotificationLevel level) => level switch
+    {
+        NotificationLevel.Urgent => ToolTipIcon.Error,
+        NotificationLevel.Normal => ToolTipIcon.Info,
+        _ => ToolTipIcon.None
+    };
+
+    private static string Truncate(string? value, int maxLength)
+    {
+        var text = (value ?? "").Trim();
+        return text.Length <= maxLength ? text : text[..(maxLength - 1)] + "…";
     }
 
     private void ShowBalloon(string title, string text, ToolTipIcon icon)
@@ -454,9 +550,11 @@ public sealed class TrayAppContext : ApplicationContext
         _exiting = true;
 
         try { _statusTimer.Stop(); } catch { }
+        try { _notificationIconTimer.Stop(); _notificationIconTimer.Dispose(); } catch { }
         try { _hotkeys.Dispose(); } catch { }
         try { _activateEvent.Set(); } catch { }
         try { _mcp?.Dispose(); } catch { }
+        try { _notifications.Dispose(); } catch { }
         try { _manager.Dispose(); } catch { }
         try
         {

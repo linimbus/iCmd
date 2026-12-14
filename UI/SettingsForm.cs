@@ -2,32 +2,56 @@ using System.Drawing;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Windows.Forms;
 using iCmd.Core;
 
 namespace iCmd.UI;
 
-/// <summary>设置窗口：标准 WinForms 控件与表单布局，不使用表格控件。</summary>
+/// <summary>
+/// 设置窗口：使用标准 WinForms 控件与选项卡分组。
+/// 包含常规、系统通知、MCP 服务三页。
+/// </summary>
 public sealed class SettingsForm : Form
 {
+    private static readonly NotificationLevel[] Levels =
+    {
+        NotificationLevel.Minor,
+        NotificationLevel.Normal,
+        NotificationLevel.Urgent
+    };
+
     private readonly AppSettings _settings;
+    private readonly NotificationService? _notifications;
 
     private CheckBox _startupCheck = null!;
     private CheckBox _notifyCheck = null!;
     private CheckBox _startupHintCheck = null!;
+
+    private CheckBox _notificationsEnabledCheck = null!;
+    private readonly CheckBox[] _levelEnabled = new CheckBox[Levels.Length];
+    private readonly ComboBox[] _levelMode = new ComboBox[Levels.Length];
+    private readonly DateTimePicker[] _levelStart = new DateTimePicker[Levels.Length];
+    private readonly DateTimePicker[] _levelEnd = new DateTimePicker[Levels.Length];
+    private Label _historyCount = null!;
+
     private CheckBox _mcpEnabledCheck = null!;
     private CheckBox _mcpListCheck = null!;
     private CheckBox _mcpLogsCheck = null!;
     private CheckBox _mcpControlCheck = null!;
+    private CheckBox _mcpNotifyCheck = null!;
     private CheckBox _mcpAddCheck = null!;
     private CheckBox _mcpUpdateCheck = null!;
     private CheckBox _mcpDeleteCheck = null!;
+    private CheckBox _mcpAuthCheck = null!;
+    private TextBox _tokenBox = null!;
     private ComboBox _addressCombo = null!;
     private NumericUpDown _portValue = null!;
 
-    public SettingsForm(AppSettings settings)
+    public SettingsForm(AppSettings settings, NotificationService? notifications = null)
     {
         _settings = settings;
+        _notifications = notifications;
 
         Text = "设置";
         Icon = AppIcons.Large;
@@ -37,7 +61,7 @@ public sealed class SettingsForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         ShowIcon = true;
-        ClientSize = new Size(470, 510);
+        ClientSize = new Size(590, 650);
 
         BuildUi();
         LoadValues();
@@ -59,68 +83,213 @@ public sealed class SettingsForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
+        var tabs = new TabControl
+        {
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty
+        };
+
+        BuildCommonPage(AddPage(tabs, "常规"));
+        BuildNotificationPage(AddPage(tabs, "通知"));
+        BuildMcpPage(AddPage(tabs, "MCP"));
+
+        root.Controls.Add(tabs, 0, 0);
+        root.Controls.Add(BuildFooter(), 0, 1);
+        Controls.Add(root);
+    }
+
+    private static TableLayoutPanel AddPage(TabControl tabs, string title)
+    {
+        var page = new TabPage(title)
+        {
+            AutoScroll = true,
+            Padding = new Padding(10),
+            UseVisualStyleBackColor = true
+        };
+
         var content = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1,
+            RowCount = 1,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var row = 0;
-
-        void AddContent(Control control)
-        {
-            content.RowCount = row + 1;
-            content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            content.Controls.Add(control, 0, row);
-            row++;
-        }
-
-        AddContent(BuildCommonGroup());
-        AddContent(BuildMcpGroup());
-
-        var scroll = new Panel
-        {
-            Dock = DockStyle.Fill,
-            AutoScroll = true,
-            Margin = Padding.Empty
-        };
-        scroll.Controls.Add(content);
-
-        root.Controls.Add(scroll, 0, 0);
-        root.Controls.Add(BuildFooter(), 0, 1);
-        Controls.Add(root);
+        page.Controls.Add(content);
+        tabs.TabPages.Add(page);
+        return content;
     }
 
-    private Control BuildCommonGroup()
+    private void BuildCommonPage(TableLayoutPanel content)
     {
         _startupCheck = CreateCheckBox("开机自启动");
-        _notifyCheck = CreateCheckBox("任务失败时通知");
+        _notifyCheck = CreateCheckBox("任务失败时通知（全局）");
         _startupHintCheck = CreateCheckBox("显示启动提示");
 
-        var table = CreateTable();
+        var group = CreateGroup("常规", out var table);
         AddWide(table, _startupCheck);
         AddWide(table, _notifyCheck);
         AddWide(table, _startupHintCheck);
+        AddWide(table, CreateHintLabel(
+            "开机自启动优先写入当前用户注册表；若注册表被限制，会自动改用“启动”文件夹快捷方式。"));
 
-        var group = CreateGroup("常规");
-        group.Controls.Add(table);
-        return group;
+        AddSection(content, group);
     }
 
-    private Control BuildMcpGroup()
+    private void BuildNotificationPage(TableLayoutPanel content)
+    {
+        _notificationsEnabledCheck = CreateCheckBox("启用系统通知");
+        _historyCount = new Label
+        {
+            AutoSize = true,
+            ForeColor = SystemColors.GrayText,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(10, 8, 0, 0)
+        };
+
+        var serviceGroup = CreateGroup("通知服务", out var serviceTable);
+        AddWide(serviceTable, _notificationsEnabledCheck);
+        AddWide(serviceTable, CreateHintLabel(
+            "关闭后不再弹出系统通知，但来自 MCP 和任务的通知仍会记录到历史。"));
+
+        var historyRow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 4, 0, 0)
+        };
+
+        var viewHistory = Ui.CreateButton("查看通知记录…", 120);
+        viewHistory.Margin = new Padding(0, 0, 8, 0);
+        viewHistory.Click += (_, _) => ShowNotificationHistory();
+        historyRow.Controls.Add(viewHistory);
+
+        var clearHistory = Ui.CreateButton("清空记录", 96);
+        clearHistory.Click += (_, _) => ClearNotificationHistory();
+        historyRow.Controls.Add(clearHistory);
+        historyRow.Controls.Add(_historyCount);
+        AddWide(serviceTable, historyRow);
+        AddSection(content, serviceGroup);
+
+        var rulesGroup = CreateGroup("级别与时间段", out var rulesTable);
+        AddWide(rulesTable, CreateHintLabel(
+            "每个级别可单独启用，并按时间段屏蔽或仅在指定时段显示。时间段支持跨午夜（例如 22:00–08:00）。"));
+
+        var rules = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 5,
+            RowCount = 1,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        rules.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        rules.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        rules.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        rules.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        rules.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        rules.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var headers = new[] { "级别", "启用", "时间段", "开始", "结束" };
+        for (var column = 0; column < headers.Length; column++)
+        {
+            rules.Controls.Add(new Label
+            {
+                Text = headers[column],
+                AutoSize = true,
+                ForeColor = SystemColors.GrayText,
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(3, 2, 6, 4)
+            }, column, 0);
+        }
+
+        for (var i = 0; i < Levels.Length; i++)
+        {
+            var row = i + 1;
+            rules.RowCount = row + 1;
+            rules.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            BuildLevelRow(rules, row, i);
+        }
+
+        AddWide(rulesTable, rules);
+        AddSection(content, rulesGroup);
+    }
+
+    private void BuildLevelRow(TableLayoutPanel rules, int row, int index)
+    {
+        var level = Levels[index];
+
+        rules.Controls.Add(new Label
+        {
+            Text = NotificationLevels.DisplayName(level),
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(3, 8, 12, 6)
+        }, 0, row);
+
+        _levelEnabled[index] = new CheckBox
+        {
+            Text = "启用",
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(3, 6, 12, 6)
+        };
+        rules.Controls.Add(_levelEnabled[index], 1, row);
+
+        _levelMode[index] = new ComboBox
+        {
+            Dock = DockStyle.Fill,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Margin = new Padding(0, 4, 10, 4)
+        };
+        _levelMode[index].Items.AddRange(new object[]
+        {
+            "始终显示",
+            "屏蔽时间段",
+            "仅在该时段显示"
+        });
+        var captured = index;
+        _levelMode[index].SelectedIndexChanged += (_, _) => UpdateLevelInputs(captured);
+        rules.Controls.Add(_levelMode[index], 2, row);
+
+        _levelStart[index] = CreateTimePicker();
+        _levelEnd[index] = CreateTimePicker();
+        rules.Controls.Add(_levelStart[index], 3, row);
+        rules.Controls.Add(_levelEnd[index], 4, row);
+    }
+
+    private void BuildMcpPage(TableLayoutPanel content)
     {
         _mcpEnabledCheck = CreateCheckBox("启用 MCP 服务");
         _mcpListCheck = CreateCheckBox("允许查询任务");
         _mcpLogsCheck = CreateCheckBox("允许查看任务日志");
         _mcpControlCheck = CreateCheckBox("允许控制任务（启动/停止/重启）");
+        _mcpNotifyCheck = CreateCheckBox("允许发送系统通知");
         _mcpAddCheck = CreateCheckBox("允许添加任务");
         _mcpUpdateCheck = CreateCheckBox("允许修改任务");
         _mcpDeleteCheck = CreateCheckBox("允许删除任务");
+
+        var permissions = CreateGroup("访问权限", out var permissionTable);
+        AddWide(permissionTable, _mcpEnabledCheck);
+        AddWide(permissionTable, _mcpListCheck);
+        AddWide(permissionTable, _mcpLogsCheck);
+        AddWide(permissionTable, _mcpControlCheck);
+        AddWide(permissionTable, _mcpNotifyCheck);
+        AddWide(permissionTable, _mcpAddCheck);
+        AddWide(permissionTable, _mcpUpdateCheck);
+        AddWide(permissionTable, _mcpDeleteCheck);
+        AddWide(permissionTable, CreateHintLabel(
+            "关闭的工具不会出现在 tools/list 中，直接调用也会被拒绝。"));
+        AddSection(content, permissions);
 
         _addressCombo = new ComboBox
         {
@@ -154,29 +323,68 @@ public sealed class SettingsForm : Form
             Margin = new Padding(0, 6, 0, 0)
         });
 
-        var hint = new Label
+        var listen = CreateGroup("监听地址", out var listenTable);
+        AddRow(listenTable, "监听地址", _addressCombo);
+        AddRow(listenTable, "监听端口", portRow);
+        AddWide(listenTable, CreateHintLabel(
+            "地址列表会自动列出本机 IPv4。默认 127.0.0.1 仅本机可访问；0.0.0.0 表示所有网卡，可能需要管理员权限。"));
+        AddSection(content, listen);
+
+        _mcpAuthCheck = CreateCheckBox("启用 Basic 认证");
+        _tokenBox = new TextBox
         {
-            Text = "监听地址会自动列出本机 IP。默认 127.0.0.1 仅本机可访问；0.0.0.0 表示所有网卡，可能需要管理员权限。",
-            AutoSize = true,
-            ForeColor = SystemColors.GrayText,
-            Margin = new Padding(3, 2, 3, 4)
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 4, 6, 4)
         };
 
-        var table = CreateTable();
-        AddWide(table, _mcpEnabledCheck);
-        AddWide(table, _mcpListCheck);
-        AddWide(table, _mcpLogsCheck);
-        AddWide(table, _mcpControlCheck);
-        AddWide(table, _mcpAddCheck);
-        AddWide(table, _mcpUpdateCheck);
-        AddWide(table, _mcpDeleteCheck);
-        AddRow(table, "监听地址", _addressCombo);
-        AddRow(table, "监听端口", portRow);
-        AddWide(table, hint);
+        var generateToken = Ui.CreateButton("随机生成", 96);
+        generateToken.Click += (_, _) =>
+        {
+            _tokenBox.Text = GenerateToken();
+            _tokenBox.Focus();
+        };
 
-        var group = CreateGroup("MCP 服务");
-        group.Controls.Add(table);
-        return group;
+        var tokenRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = Padding.Empty
+        };
+        tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        tokenRow.Controls.Add(_tokenBox, 0, 0);
+        tokenRow.Controls.Add(generateToken, 1, 0);
+
+        var copyConfig = Ui.CreateButton("复制 MCP 配置", 132);
+        copyConfig.Click += (_, _) => CopyMcpConfig();
+        var copyRow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 4, 0, 0)
+        };
+        copyRow.Controls.Add(copyConfig);
+        copyRow.Controls.Add(new Label
+        {
+            Text = "复制端点与认证头，可直接粘贴到 MCP 客户端配置。",
+            AutoSize = true,
+            ForeColor = SystemColors.GrayText,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(10, 8, 0, 0)
+        });
+
+        var auth = CreateGroup("认证与客户端配置", out var authTable);
+        AddWide(authTable, _mcpAuthCheck);
+        AddRow(authTable, "访问令牌", tokenRow);
+        AddWide(authTable, CreateHintLabel(
+            "Basic 认证用户名可任意，密码为访问令牌；同时兼容 Authorization: Bearer <令牌>。"));
+        AddWide(authTable, copyRow);
+        AddSection(content, auth);
     }
 
     private Control BuildFooter()
@@ -216,13 +424,32 @@ public sealed class SettingsForm : Form
         _notifyCheck.Checked = _settings.NotifyOnFailure;
         _startupHintCheck.Checked = _settings.ShowStartupHint;
 
+        _notificationsEnabledCheck.Checked = _settings.NotificationsEnabled;
+        for (var i = 0; i < Levels.Length; i++)
+        {
+            var rule = _settings.GetRule(Levels[i]);
+            _levelEnabled[i].Checked = rule.Enabled;
+            _levelMode[i].SelectedIndex = Math.Clamp((int)rule.WindowMode, 0, 2);
+            _levelStart[i].Value = DateTime.Today.Add(
+                ParseTime(rule.Start, hour: 22));
+            _levelEnd[i].Value = DateTime.Today.Add(
+                ParseTime(rule.End, hour: 8));
+            UpdateLevelInputs(i);
+        }
+
+        UpdateHistoryCount();
+
         _mcpEnabledCheck.Checked = _settings.McpEnabled;
         _mcpListCheck.Checked = _settings.McpAllowList;
         _mcpLogsCheck.Checked = _settings.McpAllowLogs;
         _mcpControlCheck.Checked = _settings.McpAllowControl;
+        _mcpNotifyCheck.Checked = _settings.McpAllowNotify;
         _mcpAddCheck.Checked = _settings.McpAllowAdd;
         _mcpUpdateCheck.Checked = _settings.McpAllowUpdate;
         _mcpDeleteCheck.Checked = _settings.McpAllowDelete;
+
+        _mcpAuthCheck.Checked = _settings.McpAuthEnabled;
+        _tokenBox.Text = _settings.McpToken;
 
         var addresses = GetLocalAddresses();
         var current = string.IsNullOrWhiteSpace(_settings.McpAddress)
@@ -243,6 +470,90 @@ public sealed class SettingsForm : Form
             _portValue.Maximum);
     }
 
+    private void UpdateLevelInputs(int index)
+    {
+        if (_levelStart[index] == null || _levelEnd[index] == null) return;
+
+        var limited = _levelMode[index].SelectedIndex is 1 or 2;
+        _levelStart[index].Enabled = limited;
+        _levelEnd[index].Enabled = limited;
+    }
+
+    private void UpdateHistoryCount()
+    {
+        if (_historyCount == null) return;
+
+        _historyCount.Text = _notifications == null
+            ? ""
+            : $"共 {_notifications.Count} 条，最多保留 {NotificationService.MaxHistory} 条";
+    }
+
+    private void ShowNotificationHistory()
+    {
+        if (_notifications == null)
+        {
+            MessageBox.Show(this, "通知服务尚未初始化。", "通知记录",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var form = new NotificationsForm(_notifications);
+        form.ShowDialog(this);
+        UpdateHistoryCount();
+    }
+
+    private void ClearNotificationHistory()
+    {
+        if (_notifications == null || _notifications.Count == 0) return;
+
+        var answer = MessageBox.Show(
+            this,
+            $"确定要清空全部 {_notifications.Count} 条通知记录吗？",
+            "清空通知记录",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2);
+
+        if (answer != DialogResult.Yes) return;
+
+        _notifications.Clear();
+        UpdateHistoryCount();
+    }
+
+    private void CopyMcpConfig()
+    {
+        var authEnabled = _mcpAuthCheck.Checked;
+        var token = _tokenBox.Text.Trim();
+        if (authEnabled && token.Length == 0)
+        {
+            token = GenerateToken();
+            _tokenBox.Text = token;
+        }
+
+        var address = _addressCombo.SelectedItem?.ToString() ?? "127.0.0.1";
+        var port = (int)_portValue.Value;
+
+        try
+        {
+            var json = McpServer.BuildClientConfig(address, port, authEnabled, token);
+            Clipboard.SetText(json);
+            MessageBox.Show(
+                this,
+                "MCP 配置已复制到剪贴板。\n\n" +
+                (authEnabled
+                    ? "配置中已包含 Authorization: Basic 认证头。"
+                    : "当前未启用 Basic 认证，配置中不包含认证头。"),
+                "MCP 配置",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "复制 MCP 配置失败：\n" + ex.Message, "MCP 配置",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
     private void Apply()
     {
         var address = _addressCombo.SelectedItem?.ToString()?.Trim() ?? "127.0.0.1";
@@ -258,28 +569,51 @@ public sealed class SettingsForm : Form
         }
 
         var startup = _startupCheck.Checked;
-        if (startup != StartupManager.IsEnabled() && !StartupManager.SetEnabled(startup))
+        var startupOk = startup
+            ? StartupManager.SetEnabled(true)
+            : !StartupManager.IsEnabled() || StartupManager.SetEnabled(false);
+        if (!startupOk)
         {
+            var reason = StartupManager.LastError;
             MessageBox.Show(
                 this,
-                "无法修改开机启动项。\n\n请确认当前用户有写入注册表 HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run 的权限。",
+                "开机自启动未能修改，已继续保存其他设置。\n\n" +
+                (string.IsNullOrWhiteSpace(reason) ? "" : reason + "\n\n") +
+                "请确认当前用户有写入注册表或“启动”文件夹的权限。",
                 "设置",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
-            return;
         }
 
         _settings.NotifyOnFailure = _notifyCheck.Checked;
         _settings.ShowStartupHint = _startupHintCheck.Checked;
+        _settings.NotificationsEnabled = _notificationsEnabledCheck.Checked;
+
+        for (var i = 0; i < Levels.Length; i++)
+        {
+            var rule = _settings.GetRule(Levels[i]);
+            rule.Enabled = _levelEnabled[i].Checked;
+            rule.WindowMode = (NotificationWindowMode)Math.Clamp(
+                _levelMode[i].SelectedIndex, 0, 2);
+            rule.Start = _levelStart[i].Value.ToString("HH:mm");
+            rule.End = _levelEnd[i].Value.ToString("HH:mm");
+        }
+
         _settings.McpEnabled = _mcpEnabledCheck.Checked;
         _settings.McpAllowList = _mcpListCheck.Checked;
         _settings.McpAllowLogs = _mcpLogsCheck.Checked;
         _settings.McpAllowControl = _mcpControlCheck.Checked;
+        _settings.McpAllowNotify = _mcpNotifyCheck.Checked;
         _settings.McpAllowAdd = _mcpAddCheck.Checked;
         _settings.McpAllowUpdate = _mcpUpdateCheck.Checked;
         _settings.McpAllowDelete = _mcpDeleteCheck.Checked;
+        _settings.McpAuthEnabled = _mcpAuthCheck.Checked;
+        _settings.McpToken = _tokenBox.Text.Trim();
+        if (_settings.McpAuthEnabled && _settings.McpToken.Length == 0)
+            _settings.McpToken = GenerateToken();
         _settings.McpAddress = address;
         _settings.McpPort = (int)_portValue.Value;
+
         DataStore.SaveSettings(_settings);
 
         DialogResult = DialogResult.OK;
@@ -296,17 +630,33 @@ public sealed class SettingsForm : Form
         };
     }
 
-    private static GroupBox CreateGroup(string title)
+    private static Label CreateHintLabel(string text)
     {
-        return new GroupBox
+        return new Label
+        {
+            Text = text,
+            AutoSize = true,
+            MaximumSize = new Size(515, 0),
+            ForeColor = SystemColors.GrayText,
+            Margin = new Padding(3, 4, 3, 2)
+        };
+    }
+
+    private static GroupBox CreateGroup(string title, out TableLayoutPanel table)
+    {
+        var group = new GroupBox
         {
             Text = title,
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(8, 6, 8, 10),
+            Padding = new Padding(10, 8, 10, 10),
             Margin = new Padding(0, 0, 0, 10)
         };
+
+        table = CreateTable();
+        group.Controls.Add(table);
+        return group;
     }
 
     private static TableLayoutPanel CreateTable()
@@ -323,6 +673,32 @@ public sealed class SettingsForm : Form
         table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         return table;
+    }
+
+    private static DateTimePicker CreateTimePicker()
+    {
+        return new DateTimePicker
+        {
+            Format = DateTimePickerFormat.Custom,
+            CustomFormat = "HH:mm",
+            ShowUpDown = true,
+            Width = 88,
+            Margin = new Padding(0, 4, 8, 4)
+        };
+    }
+
+    private static void AddSection(TableLayoutPanel content, Control section)
+    {
+        var row = content.Controls.Count;
+        if (content.RowCount <= row)
+        {
+            content.RowCount = row + 1;
+            content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        }
+
+        section.Dock = DockStyle.Top;
+        section.Margin = new Padding(0, 0, 0, 10);
+        content.Controls.Add(section, 0, row);
     }
 
     private static void AddRow(TableLayoutPanel table, string label, Control control)
@@ -351,6 +727,18 @@ public sealed class SettingsForm : Form
         control.Dock = control is Label ? DockStyle.Top : DockStyle.Fill;
         table.Controls.Add(control, 0, row);
         table.SetColumnSpan(control, 2);
+    }
+
+    private static TimeSpan ParseTime(string? value, int hour)
+    {
+        return TaskDefinition.TryParseDailyTime(value, out var time)
+            ? time
+            : new TimeSpan(hour, 0, 0);
+    }
+
+    private static string GenerateToken()
+    {
+        return Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
     }
 
     private static bool IsValidAddress(string address)

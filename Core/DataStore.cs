@@ -10,6 +10,18 @@ public sealed class AppSettings
     public bool NotifyOnFailure { get; set; } = true;
     public bool ShowStartupHint { get; set; } = true;
 
+    /// <summary>系统通知总开关。</summary>
+    public bool NotificationsEnabled { get; set; } = true;
+
+    /// <summary>次要通知规则。</summary>
+    public NotificationLevelRule NotifyMinor { get; set; } = new();
+
+    /// <summary>普通通知规则。</summary>
+    public NotificationLevelRule NotifyNormal { get; set; } = new();
+
+    /// <summary>紧急通知规则。</summary>
+    public NotificationLevelRule NotifyUrgent { get; set; } = new();
+
     /// <summary>是否启用 MCP 服务。</summary>
     public bool McpEnabled { get; set; } = true;
 
@@ -28,6 +40,9 @@ public sealed class AppSettings
     /// <summary>是否允许通过 MCP 启动、停止或重启任务。</summary>
     public bool McpAllowControl { get; set; }
 
+    /// <summary>是否允许通过 MCP 发送系统通知。</summary>
+    public bool McpAllowNotify { get; set; } = true;
+
     /// <summary>是否允许通过 MCP 新增任务。</summary>
     public bool McpAllowAdd { get; set; }
 
@@ -36,6 +51,19 @@ public sealed class AppSettings
 
     /// <summary>是否允许通过 MCP 删除任务。</summary>
     public bool McpAllowDelete { get; set; }
+
+    /// <summary>是否要求 MCP 请求携带 Basic 认证。</summary>
+    public bool McpAuthEnabled { get; set; }
+
+    /// <summary>Basic 认证的访问令牌（作为密码），用户名可任意。</summary>
+    public string McpToken { get; set; } = "";
+
+    public NotificationLevelRule GetRule(NotificationLevel level) => level switch
+    {
+        NotificationLevel.Minor => NotifyMinor,
+        NotificationLevel.Urgent => NotifyUrgent,
+        _ => NotifyNormal
+    };
 }
 
 public static class DataStore
@@ -53,6 +81,7 @@ public static class DataStore
 
     public static string TasksFile => Path.Combine(Root, "tasks.json");
     public static string SettingsFile => Path.Combine(Root, "settings.json");
+    public static string NotificationsFile => Path.Combine(Root, "notifications.json");
     public static string LogsDir => Path.Combine(Root, "logs");
 
     public static void EnsureCreated()
@@ -133,7 +162,16 @@ public static class DataStore
                 return new AppSettings();
 
             var json = File.ReadAllText(SettingsFile, Encoding.UTF8);
-            return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+            var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+
+            settings.McpAddress = string.IsNullOrWhiteSpace(settings.McpAddress)
+                ? "127.0.0.1"
+                : settings.McpAddress.Trim();
+            settings.McpToken ??= "";
+            settings.NotifyMinor ??= new NotificationLevelRule();
+            settings.NotifyNormal ??= new NotificationLevelRule();
+            settings.NotifyUrgent ??= new NotificationLevelRule();
+            return settings;
         }
         catch
         {
@@ -151,6 +189,43 @@ public static class DataStore
         catch
         {
             // 设置写入失败不影响主流程
+        }
+    }
+
+    public static List<NotificationRecord> LoadNotifications(int limit = 200)
+    {
+        try
+        {
+            EnsureCreated();
+            if (!File.Exists(NotificationsFile))
+                return new List<NotificationRecord>();
+
+            var json = File.ReadAllText(NotificationsFile, Encoding.UTF8);
+            var records = JsonSerializer.Deserialize<List<NotificationRecord>>(json, JsonOptions)
+                          ?? new List<NotificationRecord>();
+
+            records.RemoveAll(r => r == null);
+            if (records.Count > limit)
+                records.RemoveRange(limit, records.Count - limit);
+            return records;
+        }
+        catch
+        {
+            return new List<NotificationRecord>();
+        }
+    }
+
+    public static void SaveNotifications(IEnumerable<NotificationRecord> records, int limit = 200)
+    {
+        try
+        {
+            EnsureCreated();
+            var list = records.Where(r => r != null).Take(limit).ToList();
+            WriteJson(NotificationsFile, list);
+        }
+        catch
+        {
+            // 通知历史写入失败不影响通知显示
         }
     }
 

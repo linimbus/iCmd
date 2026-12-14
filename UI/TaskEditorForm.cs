@@ -30,6 +30,7 @@ public sealed class TaskEditorForm : Form
     private NumericUpDown _retryIntervalValue = null!;
     private Label _retryHint = null!;
     private CheckBox _notifyCheck = null!;
+    private CheckBox _successNotifyCheck = null!;
     private Label _notifyHint = null!;
     private TableLayoutPanel _intervalGroup = null!;
     private TableLayoutPanel _dailyGroup = null!;
@@ -542,9 +543,16 @@ public sealed class TaskEditorForm : Form
         };
         _notifyCheck.CheckedChanged += (_, _) => UpdateNotifyHint();
 
+        _successNotifyCheck = new CheckBox
+        {
+            Text = "任务成功时通知",
+            AutoSize = true,
+            Margin = new Padding(3, 4, 3, 4)
+        };
+
         _notifyHint = new Label
         {
-            Text = "关闭后仅此任务不弹出失败通知；托盘全局开关关闭时所有任务都不通知。",
+            Text = "失败通知受托盘全局开关控制；成功通知仅在退出码为 0 时弹出，可在设置中按级别屏蔽或限制时间段。",
             AutoSize = true,
             ForeColor = SystemColors.GrayText,
             Margin = new Padding(3, 2, 3, 4)
@@ -552,6 +560,7 @@ public sealed class TaskEditorForm : Form
 
         var table = CreateTable();
         AddWide(table, _notifyCheck);
+        AddWide(table, _successNotifyCheck);
         AddWide(table, _notifyHint);
 
         var group = CreateGroup("通知");
@@ -727,6 +736,7 @@ public sealed class TaskEditorForm : Form
             _retryIntervalValue.Minimum,
             _retryIntervalValue.Maximum);
         _notifyCheck.Checked = _source.NotifyOnFailure;
+        _successNotifyCheck.Checked = _source.NotifyOnSuccess;
 
         _hotkeyBox.Text = string.IsNullOrWhiteSpace(_source.Hotkey)
             ? ""
@@ -1014,6 +1024,7 @@ public sealed class TaskEditorForm : Form
         result.Enabled = _enabledCheck.Checked;
         result.RunOnStartup = _startupCheck.Checked;
         result.NotifyOnFailure = _notifyCheck.Checked;
+        result.NotifyOnSuccess = _successNotifyCheck.Checked;
         result.Headless = _headlessRadio.Checked;
         result.RetryOnFailure = _retryCheck.Checked;
         result.RetryIntervalSeconds = (int)_retryIntervalValue.Value;

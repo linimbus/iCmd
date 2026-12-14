@@ -31,6 +31,9 @@ public sealed class TaskDefinition
     /// <summary>任务失败时是否弹出通知（仍受托盘全局开关控制）。</summary>
     public bool NotifyOnFailure { get; set; } = true;
 
+    /// <summary>任务成功（退出码 0）时是否弹出通知。</summary>
+    public bool NotifyOnSuccess { get; set; }
+
     /// <summary>无头模式：隐藏窗口并（可选）捕获输出到日志；有头模式：显示程序窗口。</summary>
     public bool Headless { get; set; } = true;
 

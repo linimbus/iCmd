@@ -926,6 +926,19 @@ public sealed class MainForm : Form
         return ("已停止", Color.FromArgb(240, 240, 242), Theme.Muted);
     }
 
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+
+        // 最小化与关闭窗口效果一致：隐藏到托盘，不保留任务栏按钮。
+        if (WindowState == FormWindowState.Minimized && !ReallyClose && Visible)
+        {
+            WindowState = FormWindowState.Normal;
+            Hide();
+            HiddenToTray?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (!ReallyClose && e.CloseReason == CloseReason.UserClosing)

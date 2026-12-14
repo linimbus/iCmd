@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -25,16 +26,18 @@ public sealed class McpServer : IDisposable
 
     private readonly TaskManager _manager;
     private readonly AppSettings _settings;
+    private readonly NotificationService? _notifications;
     private readonly object _gate = new();
 
     private HttpListener? _listener;
     private CancellationTokenSource? _cts;
     private Task? _loop;
 
-    public McpServer(TaskManager manager, AppSettings settings)
+    public McpServer(TaskManager manager, AppSettings settings, NotificationService? notifications = null)
     {
         _manager = manager;
         _settings = settings;
+        _notifications = notifications;
     }
 
     public bool IsRunning => _listener?.IsListening == true;
@@ -179,6 +182,14 @@ public sealed class McpServer : IDisposable
                 return;
             }
 
+            if (!IsAuthenticated(request))
+            {
+                response.StatusCode = 401;
+                response.AddHeader("WWW-Authenticate", "Basic realm=\"iCmd MCP\", charset=\"UTF-8\"");
+                response.Close();
+                return;
+            }
+
             if (request.ContentLength64 > MaxBodyBytes)
             {
                 response.StatusCode = 413;
@@ -272,6 +283,53 @@ public sealed class McpServer : IDisposable
         return string.Equals(uri.Host, request.Url?.Host, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Basic 认证：用户名可任意，密码为访问令牌；同时兼容 Bearer 令牌。
+    /// 未启用认证或令牌为空时按设置放行/拒绝。
+    /// </summary>
+    private bool IsAuthenticated(HttpListenerRequest request)
+    {
+        if (!_settings.McpAuthEnabled) return true;
+
+        var token = (_settings.McpToken ?? "").Trim();
+        if (token.Length == 0) return false;
+
+        var header = request.Headers["Authorization"];
+        if (string.IsNullOrWhiteSpace(header)) return false;
+
+        const string basic = "Basic ";
+        const string bearer = "Bearer ";
+
+        if (header.StartsWith(basic, StringComparison.OrdinalIgnoreCase))
+        {
+            var encoded = header[basic.Length..].Trim();
+            try
+            {
+                var decoded = Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
+                var separator = decoded.IndexOf(':');
+                var password = separator >= 0 ? decoded[(separator + 1)..] : decoded;
+                return FixedTimeEquals(password, token);
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
+        }
+
+        if (header.StartsWith(bearer, StringComparison.OrdinalIgnoreCase))
+            return FixedTimeEquals(header[bearer.Length..].Trim(), token);
+
+        return false;
+    }
+
+    private static bool FixedTimeEquals(string actual, string expected)
+    {
+        var actualBytes = Encoding.UTF8.GetBytes(actual);
+        var expectedBytes = Encoding.UTF8.GetBytes(expected);
+        return actualBytes.Length == expectedBytes.Length &&
+               CryptographicOperations.FixedTimeEquals(actualBytes, expectedBytes);
+    }
+
     private JsonObject? ProcessMessage(JsonNode? node)
     {
         if (node is not JsonObject message)
@@ -349,7 +407,7 @@ public sealed class McpServer : IDisposable
                 ["version"] = AppInfo.Version.TrimStart('v')
             },
             ["instructions"] =
-                "iCmd 后台任务管理器。使用 list_tasks 查看任务和状态，get_task_logs 读取日志；start_task/stop_task/restart_task 控制运行；add_task/update_task/delete_task 管理任务。以上操作均受设置中的权限开关控制。"
+                "iCmd 后台任务管理器。使用 list_tasks 查看任务和状态，get_task_logs 读取日志；start_task/stop_task/restart_task 控制运行；send_notification 发送 Windows 系统通知；add_task/update_task/delete_task 管理任务。以上操作均受设置中的权限开关控制。"
         };
     }
 
@@ -364,6 +422,7 @@ public sealed class McpServer : IDisposable
             tools.Add(StopTaskTool());
             tools.Add(RestartTaskTool());
         }
+        if (_settings.McpAllowNotify) tools.Add(SendNotificationTool());
         if (_settings.McpAllowAdd) tools.Add(AddTaskTool());
         if (_settings.McpAllowUpdate) tools.Add(UpdateTaskTool());
         if (_settings.McpAllowDelete) tools.Add(DeleteTaskTool());
@@ -397,6 +456,7 @@ public sealed class McpServer : IDisposable
                 "start_task" when _settings.McpAllowControl => CallStartTask(arguments),
                 "stop_task" when _settings.McpAllowControl => CallStopTask(arguments),
                 "restart_task" when _settings.McpAllowControl => CallRestartTask(arguments),
+                "send_notification" when _settings.McpAllowNotify => CallSendNotification(arguments),
                 "add_task" when _settings.McpAllowAdd => CallAddTask(arguments),
                 "update_task" when _settings.McpAllowUpdate => CallUpdateTask(arguments),
                 "delete_task" when _settings.McpAllowDelete => CallDeleteTask(arguments),
@@ -505,6 +565,44 @@ public sealed class McpServer : IDisposable
 
         _manager.RestartTask(id);
         return OkMessage("已重启任务", task);
+    }
+
+    private string CallSendNotification(JsonObject arguments)
+    {
+        var service = _notifications
+                      ?? throw new McpToolException("通知服务未初始化");
+
+        var message = GetString(arguments, "message")
+                      ?? GetString(arguments, "body")
+                      ?? GetString(arguments, "text");
+        if (string.IsNullOrWhiteSpace(message))
+            throw new McpToolException("缺少必填参数：message");
+
+        var title = GetString(arguments, "title");
+        var levelText = GetString(arguments, "level");
+        var level = NotificationLevel.Normal;
+        if (!string.IsNullOrWhiteSpace(levelText) &&
+            !NotificationLevels.TryParse(levelText, out level))
+        {
+            throw new McpToolException("level 只能是 minor、normal 或 urgent");
+        }
+
+        var record = service.Send(level, title, message, "MCP");
+
+        var result = new JsonObject
+        {
+            ["ok"] = true,
+            ["id"] = record.Id,
+            ["level"] = NotificationLevels.Code(record.Level),
+            ["levelName"] = NotificationLevels.DisplayName(record.Level),
+            ["title"] = record.Title,
+            ["shown"] = record.Shown,
+            ["time"] = record.Time.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+        };
+        if (!record.Shown && record.Note.Length > 0)
+            result["note"] = record.Note;
+
+        return result.ToJsonString(JsonOptions);
     }
 
     private (TaskDefinition Task, string Id) RequireTask(JsonObject arguments)
@@ -638,6 +736,7 @@ public sealed class McpServer : IDisposable
             ["retryIntervalSeconds"] = task.RetryIntervalSeconds,
             ["allowMultipleInstances"] = task.AllowMultipleInstances,
             ["notifyOnFailure"] = task.NotifyOnFailure,
+            ["notifyOnSuccess"] = task.NotifyOnSuccess,
             ["hotkey"] = task.Hotkey,
             ["runCount"] = task.RunCount,
             ["lastStartTime"] = FormatTime(task.LastStartTime),
@@ -739,6 +838,9 @@ public sealed class McpServer : IDisposable
 
         var notifyOnFailure = GetBool(arguments, "notifyOnFailure");
         if (notifyOnFailure.HasValue) task.NotifyOnFailure = notifyOnFailure.Value;
+
+        var notifyOnSuccess = GetBool(arguments, "notifyOnSuccess");
+        if (notifyOnSuccess.HasValue) task.NotifyOnSuccess = notifyOnSuccess.Value;
 
         var hotkey = GetString(arguments, "hotkey");
         if (hotkey != null)
@@ -869,6 +971,61 @@ public sealed class McpServer : IDisposable
         };
     }
 
+    private static JsonObject SendNotificationTool() => ToolFromJson("""
+        {
+          "name": "send_notification",
+          "description": "通过 Windows 系统通知弹出消息。级别：minor（次要）、normal（普通）、urgent（紧急）。",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "message": { "type": "string", "description": "通知正文" },
+              "title": { "type": "string", "description": "通知标题，默认 iCmd 通知" },
+              "level": {
+                "type": "string",
+                "enum": ["minor", "normal", "urgent"],
+                "description": "通知级别，默认 normal"
+              }
+            },
+            "required": ["message"],
+            "additionalProperties": false
+          }
+        }
+        """);
+
+    /// <summary>生成可直接粘贴到 MCP 客户端的 JSON 配置（含端点与认证头）。</summary>
+    public static string BuildClientConfig(string address, int port, bool authEnabled, string token)
+    {
+        var host = (address ?? "").Trim();
+        if (host.Length == 0 || host is "0.0.0.0" or "*" or "+")
+            host = "127.0.0.1";
+        else if (host.Contains(':', StringComparison.Ordinal) &&
+                 !(host.StartsWith('[') && host.EndsWith(']')))
+            host = $"[{host}]";
+
+        var server = new JsonObject
+        {
+            ["type"] = "http",
+            ["url"] = $"http://{host}:{port}/mcp"
+        };
+
+        if (authEnabled && !string.IsNullOrWhiteSpace(token))
+        {
+            var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes("icmd:" + token.Trim()));
+            server["headers"] = new JsonObject
+            {
+                ["Authorization"] = "Basic " + basic
+            };
+        }
+
+        return new JsonObject
+        {
+            ["mcpServers"] = new JsonObject
+            {
+                ["icmd"] = server
+            }
+        }.ToJsonString(JsonOptions);
+    }
+
     private static JsonObject TaskProperties() => ToolFromJson("""
         {
           "name": { "type": "string", "description": "任务名称，留空则取可执行文件名" },
@@ -889,6 +1046,7 @@ public sealed class McpServer : IDisposable
           "allowMultipleInstances": { "type": "boolean" },
           "maxInstances": { "type": "integer", "minimum": 1, "maximum": 99 },
           "notifyOnFailure": { "type": "boolean" },
+          "notifyOnSuccess": { "type": "boolean" },
           "hotkey": { "type": "string", "description": "全局快捷键，例如 Ctrl+Alt+1" }
         }
         """);

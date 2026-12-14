@@ -34,3 +34,15 @@ public sealed class TaskFailedEventArgs : EventArgs
     public int ExitCode { get; }
     public string Message { get; }
 }
+
+public sealed class TaskSucceededEventArgs : EventArgs
+{
+    public TaskSucceededEventArgs(TaskDefinition task, long durationMs)
+    {
+        Task = task;
+        DurationMs = durationMs;
+    }
+
+    public TaskDefinition Task { get; }
+    public long DurationMs { get; }
+}
