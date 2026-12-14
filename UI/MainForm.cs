@@ -198,12 +198,11 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             BackColor = Theme.Background,
-            ColumnCount = 2,
+            ColumnCount = 1,
             RowCount = 1,
             Margin = Padding.Empty
         };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         var titles = new FlowLayoutPanel
         {
@@ -233,18 +232,6 @@ public sealed class MainForm : Form
         };
         titles.Controls.Add(_subtitle);
         header.Controls.Add(titles, 0, 0);
-
-        _addButton = new ModernButton
-        {
-            Text = Loc.T("＋  添加任务"),
-            Primary = true,
-            Width = ButtonWidth(Loc.T("＋  添加任务"), 142),
-            Height = 34,
-            Anchor = AnchorStyles.Right,
-            Margin = new Padding(0, 4, 0, 0)
-        };
-        _addButton.Click += (_, _) => AddTask();
-        header.Controls.Add(_addButton, 1, 0);
 
         return header;
     }
@@ -294,6 +281,16 @@ public sealed class MainForm : Form
         _filter.Items.AddRange(filterItems.Cast<object>().ToArray());
         toolbar.Controls.Add(_filter);
 
+        _addButton = new ModernButton
+        {
+            Text = Loc.T("添加"),
+            Primary = true,
+            Width = ButtonWidth(Loc.T("添加"), 72),
+            Height = 34,
+            Margin = new Padding(0, 2, 6, 8)
+        };
+        _addButton.Click += (_, _) => AddTask();
+
         _startButton = CreateActionButton(Loc.T("启动"));
         _stopButton = CreateActionButton(Loc.T("停止"));
         _restartButton = CreateActionButton(Loc.T("重启"));
@@ -310,7 +307,7 @@ public sealed class MainForm : Form
 
         toolbar.Controls.AddRange(new Control[]
         {
-            _startButton, _stopButton, _restartButton, _editButton, _logsButton, _deleteButton
+            _addButton, _startButton, _stopButton, _restartButton, _editButton, _logsButton, _deleteButton
         });
 
         return toolbar;
@@ -943,7 +940,7 @@ public sealed class MainForm : Form
 
         var message = _hasAnyTasks
             ? Loc.T("没有匹配的任务\n试试调整搜索或筛选条件")
-            : Loc.T("暂无任务\n点击右上角“添加任务”创建第一个后台命令");
+            : Loc.T("暂无任务\n点击“添加”创建第一个后台命令");
 
         var rect = _grid.ClientRectangle;
         rect = new Rectangle(rect.X, rect.Y + _grid.ColumnHeadersHeight, rect.Width,
