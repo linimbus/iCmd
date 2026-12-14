@@ -12,6 +12,8 @@ internal static class Ui
     public static GraphicsPath RoundedRect(Rectangle bounds, int radius)
     {
         var path = new GraphicsPath();
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+            return path;
         if (radius <= 0)
         {
             path.AddRectangle(bounds);
@@ -50,6 +52,16 @@ internal static class Ui
             MinimumSize = new Size(minimumWidth, 0),
             Margin = Padding.Empty
         };
+    }
+
+    /// <summary>
+    /// 按 96 DPI 逻辑单位测量文本宽度，避免高 DPI 下与窗体自动缩放叠加造成控件过宽。
+    /// </summary>
+    public static int MeasureTextWidth(string text, Font font, Control control)
+    {
+        var rawWidth = TextRenderer.MeasureText(text, font).Width;
+        var dpi = control.DeviceDpi > 0 ? control.DeviceDpi : 96;
+        return (int)Math.Ceiling(rawWidth * 96.0 / dpi);
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]

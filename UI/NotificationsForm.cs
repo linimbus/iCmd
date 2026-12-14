@@ -72,7 +72,7 @@ public sealed class NotificationsForm : Form
             NotificationLevels.DisplayName(NotificationLevel.Urgent)
         };
         var levelWidth = levelItems
-            .Select(x => TextRenderer.MeasureText(x.ToString() ?? "", Theme.Body).Width)
+            .Select(x => Ui.MeasureTextWidth(x.ToString() ?? "", Theme.Body, this))
             .DefaultIfEmpty(80)
             .Max() + 48;
         _filter = new ComboBox

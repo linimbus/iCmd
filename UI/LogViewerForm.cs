@@ -216,9 +216,9 @@ public sealed class LogViewerForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
     }
 
-    private static ModernButton CreateButton(string text, bool danger = false, bool primary = false)
+    private ModernButton CreateButton(string text, bool danger = false, bool primary = false)
     {
-        var width = Math.Max(108, TextRenderer.MeasureText(text, Theme.Body).Width + 34);
+        var width = Math.Max(108, Ui.MeasureTextWidth(text, Theme.Body, this) + 34);
         return new ModernButton
         {
             Text = text,

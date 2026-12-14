@@ -23,6 +23,8 @@ public sealed class MainForm : Form
     private ModernButton _editButton = null!;
     private ModernButton _logsButton = null!;
     private ModernButton _deleteButton = null!;
+    private TableLayoutPanel _root = null!;
+    private FlowLayoutPanel _toolbar = null!;
 
     private DataGridViewTextBoxColumn _statusColumn = null!;
     private DataGridViewTextBoxColumn _nameColumn = null!;
@@ -146,6 +148,7 @@ public sealed class MainForm : Form
             RowCount = 4,
             Margin = Padding.Empty
         };
+        _root = root;
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -157,9 +160,36 @@ public sealed class MainForm : Form
         root.Controls.Add(BuildStatusBar(), 0, 3);
         Controls.Add(root);
 
+        root.Layout += (_, _) => UpdateToolbarLayout();
+        Load += (_, _) => UpdateToolbarLayout();
+
         _filter.SelectedIndex = 0;
         _filter.SelectedIndexChanged += (_, _) => RefreshTasks();
         _search.Input.TextChanged += (_, _) => RefreshTasks();
+    }
+
+    /// <summary>约束工具栏宽度，使按钮在窗口缩放或 DPI 放大时自动换行而不是被遮挡。</summary>
+    private void UpdateToolbarLayout()
+    {
+        if (_root == null || _toolbar == null) return;
+
+        var width = Math.Max(
+            160,
+            _root.ClientSize.Width - _root.Padding.Left - _root.Padding.Right);
+        var maxSize = new Size(width, 0);
+        if (_toolbar.MaximumSize != maxSize)
+        {
+            _toolbar.MaximumSize = maxSize;
+            _toolbar.PerformLayout();
+        }
+
+        var height = _toolbar.GetPreferredSize(new Size(width, 0)).Height;
+        if (_root.RowStyles.Count > 1 &&
+            Math.Abs(_root.RowStyles[1].Height - height) > 0.5f)
+        {
+            _root.RowStyles[1].Height = height;
+            _root.PerformLayout();
+        }
     }
 
     private Control BuildHeader()
@@ -221,34 +251,35 @@ public sealed class MainForm : Form
 
     private Control BuildToolbar()
     {
-        var toolbar = new TableLayoutPanel
+        // 使用可自动换行的流式布局：窗口变窄或 DPI 放大时按钮自动换行，避免被遮挡。
+        var toolbar = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Name = "toolbar",
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
             BackColor = Theme.Background,
-            ColumnCount = 4,
-            RowCount = 1,
-            Margin = Padding.Empty
+            Margin = Padding.Empty,
+            Padding = new Padding(0, 4, 0, 2)
         };
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _toolbar = toolbar;
 
         var searchText = Loc.T("搜索任务或命令");
         _search = new SearchBox
         {
-            Width = Math.Max(280, TextRenderer.MeasureText(searchText, Theme.Body).Width + 96),
+            Width = Math.Max(280, Ui.MeasureTextWidth(searchText, Theme.Body, this) + 96),
             Height = 36,
-            Margin = new Padding(0, 9, 12, 0)
+            Margin = new Padding(0, 2, 12, 8)
         };
-        toolbar.Controls.Add(_search, 0, 0);
+        toolbar.Controls.Add(_search);
 
         var filterItems = new[]
         {
             Loc.T("全部任务"), Loc.T("运行中"), Loc.T("已停止"), Loc.T("已禁用")
         };
         var filterWidth = filterItems
-            .Select(x => TextRenderer.MeasureText(x, Theme.Body).Width)
+            .Select(x => Ui.MeasureTextWidth(x, Theme.Body, this))
             .DefaultIfEmpty(80)
             .Max() + 48;
 
@@ -258,22 +289,10 @@ public sealed class MainForm : Form
             DropDownStyle = ComboBoxStyle.DropDownList,
             FlatStyle = FlatStyle.Standard,
             Font = Theme.Body,
-            Margin = new Padding(0, 13, 0, 0)
+            Margin = new Padding(0, 8, 12, 8)
         };
         _filter.Items.AddRange(filterItems.Cast<object>().ToArray());
-        toolbar.Controls.Add(_filter, 1, 0);
-
-        var actions = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            Anchor = AnchorStyles.Right | AnchorStyles.Top,
-            BackColor = Theme.Background,
-            Margin = new Padding(0, 9, 0, 0),
-            Padding = Padding.Empty
-        };
+        toolbar.Controls.Add(_filter);
 
         _startButton = CreateActionButton(Loc.T("启动"));
         _stopButton = CreateActionButton(Loc.T("停止"));
@@ -289,11 +308,10 @@ public sealed class MainForm : Form
         _logsButton.Click += (_, _) => ShowLogs();
         _deleteButton.Click += (_, _) => DeleteTask();
 
-        actions.Controls.AddRange(new Control[]
+        toolbar.Controls.AddRange(new Control[]
         {
             _startButton, _stopButton, _restartButton, _editButton, _logsButton, _deleteButton
         });
-        toolbar.Controls.Add(actions, 3, 0);
 
         return toolbar;
     }
@@ -326,7 +344,7 @@ public sealed class MainForm : Form
             EnableHeadersVisualStyles = false,
             ColumnHeadersHeight = 38,
             ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
-            ScrollBars = ScrollBars.Vertical,
+            ScrollBars = ScrollBars.Both,
             ShowCellToolTips = true,
             Margin = Padding.Empty
         };
@@ -356,7 +374,7 @@ public sealed class MainForm : Form
 
         var statusWidth = new[] { "运行中", "已禁用", "异常", "已停止" }
             .Select(x => Loc.T(x))
-            .Select(x => TextRenderer.MeasureText(x, Theme.SmallBold).Width)
+            .Select(x => Ui.MeasureTextWidth(x, Theme.SmallBold, this))
             .DefaultIfEmpty(50)
             .Max() + 52;
         _statusColumn = AddColumn("status", Loc.T("状态"), 8, Math.Max(82, statusWidth));
@@ -447,7 +465,7 @@ public sealed class MainForm : Form
             Name = name,
             HeaderText = header,
             FillWeight = weight,
-            MinimumWidth = Math.Max(minWidth, TextRenderer.MeasureText(header, Theme.SmallBold).Width + 30),
+            MinimumWidth = Math.Max(minWidth, Ui.MeasureTextWidth(header, Theme.SmallBold, this) + 30),
             SortMode = DataGridViewColumnSortMode.NotSortable,
             DefaultCellStyle = new DataGridViewCellStyle
             {
@@ -462,9 +480,9 @@ public sealed class MainForm : Form
         return column;
     }
 
-    private static int ButtonWidth(string text, int minimum)
+    private int ButtonWidth(string text, int minimum)
     {
-        return Math.Max(minimum, TextRenderer.MeasureText(text, Theme.Body).Width + 26);
+        return Math.Max(minimum, Ui.MeasureTextWidth(text, Theme.Body, this) + 26);
     }
 
     private ModernButton CreateActionButton(string text, bool danger = false)
@@ -474,7 +492,7 @@ public sealed class MainForm : Form
             Text = text,
             Width = ButtonWidth(text, 62),
             Height = 34,
-            Margin = new Padding(6, 0, 0, 0),
+            Margin = new Padding(0, 2, 6, 8),
             DangerStyle = danger
         };
     }
