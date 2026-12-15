@@ -639,26 +639,26 @@ public sealed class TaskEditorForm : Form
         var footer = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.RightToLeft,
+            FlowDirection = FlowDirection.LeftToRight,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Margin = Padding.Empty,
             Padding = new Padding(0, 8, 0, 10)
         };
 
-        _saveButton = Ui.CreateButton(Loc.T("保存"));
-        _saveButton.Margin = new Padding(8, 0, 0, 0);
-        _saveButton.Click += (_, _) => SaveTask();
-
         var cancel = Ui.CreateButton(Loc.T("取消"));
+        cancel.Margin = new Padding(0, 0, 8, 0);
         cancel.Click += (_, _) =>
         {
             DialogResult = DialogResult.Cancel;
             Close();
         };
 
-        footer.Controls.Add(_saveButton);
+        _saveButton = Ui.CreateButton(Loc.T("保存"));
+        _saveButton.Click += (_, _) => SaveTask();
+
         footer.Controls.Add(cancel);
+        footer.Controls.Add(_saveButton);
 
         AcceptButton = _saveButton;
         CancelButton = cancel;

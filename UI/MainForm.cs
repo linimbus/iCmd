@@ -25,6 +25,7 @@ public sealed class MainForm : Form
     private ModernButton _deleteButton = null!;
     private TableLayoutPanel _root = null!;
     private FlowLayoutPanel _toolbar = null!;
+    private FlowLayoutPanel _actionBar = null!;
 
     private DataGridViewTextBoxColumn _statusColumn = null!;
     private DataGridViewTextBoxColumn _nameColumn = null!;
@@ -145,19 +146,21 @@ public sealed class MainForm : Form
             BackColor = Theme.Background,
             Padding = new Padding(24, 18, 24, 10),
             ColumnCount = 1,
-            RowCount = 4,
+            RowCount = 5,
             Margin = Padding.Empty
         };
         _root = root;
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
 
         root.Controls.Add(BuildHeader(), 0, 0);
         root.Controls.Add(BuildToolbar(), 0, 1);
         root.Controls.Add(BuildGridCard(), 0, 2);
-        root.Controls.Add(BuildStatusBar(), 0, 3);
+        root.Controls.Add(BuildActionBar(), 0, 3);
+        root.Controls.Add(BuildStatusBar(), 0, 4);
         Controls.Add(root);
 
         root.Layout += (_, _) => UpdateToolbarLayout();
@@ -168,28 +171,39 @@ public sealed class MainForm : Form
         _search.Input.TextChanged += (_, _) => RefreshTasks();
     }
 
-    /// <summary>约束工具栏宽度，使按钮在窗口缩放或 DPI 放大时自动换行而不是被遮挡。</summary>
+    /// <summary>约束筛选栏与操作栏宽度，使按钮在窗口缩放或 DPI 放大时自动换行而不是被遮挡。</summary>
     private void UpdateToolbarLayout()
     {
-        if (_root == null || _toolbar == null) return;
+        if (_root == null || _toolbar == null || _actionBar == null) return;
 
         var width = Math.Max(
             160,
             _root.ClientSize.Width - _root.Padding.Left - _root.Padding.Right);
         var maxSize = new Size(width, 0);
-        if (_toolbar.MaximumSize != maxSize)
+        var changed = false;
+
+        void FitRow(FlowLayoutPanel panel, int rowIndex, int minHeight)
         {
-            _toolbar.MaximumSize = maxSize;
-            _toolbar.PerformLayout();
+            if (panel.MaximumSize != maxSize)
+            {
+                panel.MaximumSize = maxSize;
+                panel.PerformLayout();
+                changed = true;
+            }
+
+            var height = Math.Max(minHeight, panel.GetPreferredSize(new Size(width, 0)).Height);
+            if (_root.RowStyles.Count > rowIndex &&
+                Math.Abs(_root.RowStyles[rowIndex].Height - height) > 0.5f)
+            {
+                _root.RowStyles[rowIndex].Height = height;
+                changed = true;
+            }
         }
 
-        var height = _toolbar.GetPreferredSize(new Size(width, 0)).Height;
-        if (_root.RowStyles.Count > 1 &&
-            Math.Abs(_root.RowStyles[1].Height - height) > 0.5f)
-        {
-            _root.RowStyles[1].Height = height;
-            _root.PerformLayout();
-        }
+        FitRow(_toolbar, 1, 46);
+        FitRow(_actionBar, 3, 44);
+
+        if (changed) _root.PerformLayout();
     }
 
     private Control BuildHeader()
@@ -238,7 +252,7 @@ public sealed class MainForm : Form
 
     private Control BuildToolbar()
     {
-        // 使用可自动换行的流式布局：窗口变窄或 DPI 放大时按钮自动换行，避免被遮挡。
+        // 使用可自动换行的流式布局：窗口变窄或 DPI 放大时控件自动换行，避免被遮挡。
         var toolbar = new FlowLayoutPanel
         {
             Name = "toolbar",
@@ -281,13 +295,31 @@ public sealed class MainForm : Form
         _filter.Items.AddRange(filterItems.Cast<object>().ToArray());
         toolbar.Controls.Add(_filter);
 
+        return toolbar;
+    }
+
+    private Control BuildActionBar()
+    {
+        var actionBar = new FlowLayoutPanel
+        {
+            Name = "actionBar",
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            BackColor = Theme.Background,
+            Margin = Padding.Empty,
+            Padding = new Padding(0, 6, 0, 4)
+        };
+        _actionBar = actionBar;
+
         _addButton = new ModernButton
         {
             Text = Loc.T("添加"),
             Primary = true,
             Width = ButtonWidth(Loc.T("添加"), 72),
             Height = 34,
-            Margin = new Padding(0, 2, 6, 8)
+            Margin = new Padding(0, 0, 6, 6)
         };
         _addButton.Click += (_, _) => AddTask();
 
@@ -305,12 +337,12 @@ public sealed class MainForm : Form
         _logsButton.Click += (_, _) => ShowLogs();
         _deleteButton.Click += (_, _) => DeleteTask();
 
-        toolbar.Controls.AddRange(new Control[]
+        actionBar.Controls.AddRange(new Control[]
         {
             _addButton, _startButton, _stopButton, _restartButton, _editButton, _logsButton, _deleteButton
         });
 
-        return toolbar;
+        return actionBar;
     }
 
     private Control BuildGridCard()
@@ -489,7 +521,7 @@ public sealed class MainForm : Form
             Text = text,
             Width = ButtonWidth(text, 62),
             Height = 34,
-            Margin = new Padding(0, 2, 6, 8),
+            Margin = new Padding(0, 0, 6, 6),
             DangerStyle = danger
         };
     }
