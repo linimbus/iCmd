@@ -202,6 +202,7 @@ public sealed class MainForm : Form
 
         FitRow(_toolbar, 1, 46);
         FitRow(_actionBar, 3, 44);
+        SyncFilterHeight();
 
         if (changed) _root.PerformLayout();
     }
@@ -288,14 +289,52 @@ public sealed class MainForm : Form
         {
             Width = Math.Max(136, filterWidth),
             DropDownStyle = ComboBoxStyle.DropDownList,
+            DrawMode = DrawMode.OwnerDrawFixed,
             FlatStyle = FlatStyle.Standard,
             Font = Theme.Body,
-            Margin = new Padding(0, 8, 12, 8)
+            IntegralHeight = false,
+            Margin = new Padding(0, 2, 12, 8)
         };
         _filter.Items.AddRange(filterItems.Cast<object>().ToArray());
+        _filter.DrawItem += Filter_DrawItem;
         toolbar.Controls.Add(_filter);
 
         return toolbar;
+    }
+
+    /// <summary>使筛选下拉框与搜索框高度一致（ComboBox 高度由 ItemHeight 与边框共同决定）。</summary>
+    private void SyncFilterHeight()
+    {
+        if (_filter == null || _search == null || !_filter.IsHandleCreated) return;
+
+        var chrome = _filter.Height - _filter.ItemHeight;
+        var targetItemHeight = Math.Max(12, _search.Height - chrome);
+        if (_filter.ItemHeight != targetItemHeight)
+            _filter.ItemHeight = targetItemHeight;
+    }
+
+    private void Filter_DrawItem(object? sender, DrawItemEventArgs e)
+    {
+        e.DrawBackground();
+
+        if (e.Index >= 0 && _filter != null)
+        {
+            var text = _filter.Items[e.Index]?.ToString() ?? "";
+            var foreColor = (e.State & DrawItemState.Selected) == DrawItemState.Selected &&
+                            (e.State & DrawItemState.ComboBoxEdit) == 0
+                ? SystemColors.HighlightText
+                : _filter.ForeColor;
+            var bounds = new Rectangle(e.Bounds.X + 4, e.Bounds.Y, Math.Max(0, e.Bounds.Width - 8), e.Bounds.Height);
+            TextRenderer.DrawText(
+                e.Graphics,
+                text,
+                _filter.Font,
+                bounds,
+                foreColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+
+        e.DrawFocusRectangle();
     }
 
     private Control BuildActionBar()

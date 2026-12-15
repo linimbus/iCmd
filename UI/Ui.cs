@@ -54,7 +54,7 @@ internal static class Ui
         };
     }
 
-    /// <summary>创建页脚保存/取消按钮：高度为普通按钮的两倍，宽度随文案自适应。</summary>
+    /// <summary>创建页脚保存/取消按钮：保持普通按钮高度，宽度随文案自适应。</summary>
     public static Button CreateDialogButton(string text, Control owner, int minimumWidth = 96)
     {
         var button = CreateButton(text, minimumWidth);
@@ -68,7 +68,7 @@ internal static class Ui
 
         button.Size = new Size(
             Math.Max(minimumWidth, logicalWidth),
-            Math.Max(28, logicalHeight) * 2);
+            Math.Max(24, logicalHeight));
         return button;
     }
 
