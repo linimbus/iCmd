@@ -54,21 +54,17 @@ internal static class Ui
         };
     }
 
-    /// <summary>创建页脚保存/取消按钮：保持普通按钮高度，宽度随文案自适应。</summary>
+    /// <summary>创建页脚保存/取消按钮：固定 36 逻辑像素高度，宽度随文案自适应。</summary>
     public static Button CreateDialogButton(string text, Control owner, int minimumWidth = 96)
     {
         var button = CreateButton(text, minimumWidth);
         button.Font = Theme.Body;
         button.AutoSize = false;
 
-        var preferred = button.GetPreferredSize(Size.Empty);
-        var dpi = owner.DeviceDpi > 0 ? owner.DeviceDpi : 96;
-        var logicalHeight = (int)Math.Ceiling(preferred.Height * 96.0 / dpi);
         var logicalWidth = MeasureTextWidth(text, Theme.Body, owner) + 28;
-
         button.Size = new Size(
             Math.Max(minimumWidth, logicalWidth),
-            Math.Max(24, logicalHeight));
+            36);
         return button;
     }
 
