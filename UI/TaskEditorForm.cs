@@ -636,25 +636,28 @@ public sealed class TaskEditorForm : Form
 
     private Control BuildFooter()
     {
+        // 单独一排放到最右侧；从右到左布局，先加入“取消”使其位于最右，视觉顺序为“保存、取消”。
         var footer = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.LeftToRight,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Margin = Padding.Empty,
-            Padding = new Padding(0, 8, 0, 10)
+            Padding = new Padding(0, 10, 0, 12)
         };
 
-        var cancel = Ui.CreateButton(Loc.T("取消"));
-        cancel.Margin = new Padding(0, 0, 8, 0);
+        var cancel = Ui.CreateDialogButton(Loc.T("取消"), this);
+        cancel.Margin = Padding.Empty;
         cancel.Click += (_, _) =>
         {
             DialogResult = DialogResult.Cancel;
             Close();
         };
 
-        _saveButton = Ui.CreateButton(Loc.T("保存"));
+        _saveButton = Ui.CreateDialogButton(Loc.T("保存"), this);
+        _saveButton.Margin = new Padding(0, 0, 10, 0);
         _saveButton.Click += (_, _) => SaveTask();
 
         footer.Controls.Add(cancel);

@@ -54,6 +54,24 @@ internal static class Ui
         };
     }
 
+    /// <summary>创建页脚保存/取消按钮：高度为普通按钮的两倍，宽度随文案自适应。</summary>
+    public static Button CreateDialogButton(string text, Control owner, int minimumWidth = 96)
+    {
+        var button = CreateButton(text, minimumWidth);
+        button.Font = Theme.Body;
+        button.AutoSize = false;
+
+        var preferred = button.GetPreferredSize(Size.Empty);
+        var dpi = owner.DeviceDpi > 0 ? owner.DeviceDpi : 96;
+        var logicalHeight = (int)Math.Ceiling(preferred.Height * 96.0 / dpi);
+        var logicalWidth = MeasureTextWidth(text, Theme.Body, owner) + 28;
+
+        button.Size = new Size(
+            Math.Max(minimumWidth, logicalWidth),
+            Math.Max(28, logicalHeight) * 2);
+        return button;
+    }
+
     /// <summary>
     /// 按 96 DPI 逻辑单位测量文本宽度，避免高 DPI 下与窗体自动缩放叠加造成控件过宽。
     /// </summary>

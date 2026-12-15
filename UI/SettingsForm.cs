@@ -422,29 +422,32 @@ public sealed class SettingsForm : Form
 
     private Control BuildFooter()
     {
+        // 单独一排放到最右侧；从右到左布局，先加入“取消”使其位于最右，视觉顺序为“确定、取消”。
         var footer = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Margin = Padding.Empty,
-            Padding = new Padding(0, 8, 0, 10)
+            Padding = new Padding(0, 10, 0, 12)
         };
 
-        var ok = Ui.CreateButton(Loc.T("确定"));
-        ok.Margin = new Padding(8, 0, 0, 0);
-        ok.Click += (_, _) => Apply();
-
-        var cancel = Ui.CreateButton(Loc.T("取消"));
+        var cancel = Ui.CreateDialogButton(Loc.T("取消"), this);
+        cancel.Margin = Padding.Empty;
         cancel.Click += (_, _) =>
         {
             DialogResult = DialogResult.Cancel;
             Close();
         };
 
-        footer.Controls.Add(ok);
+        var ok = Ui.CreateDialogButton(Loc.T("确定"), this);
+        ok.Margin = new Padding(0, 0, 10, 0);
+        ok.Click += (_, _) => Apply();
+
         footer.Controls.Add(cancel);
+        footer.Controls.Add(ok);
 
         AcceptButton = ok;
         CancelButton = cancel;
