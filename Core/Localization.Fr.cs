@@ -193,6 +193,8 @@ public static partial class Loc
         ["启用系统通知"] = "Activer les notifications système",
         ["通知服务"] = "Service de notification",
         ["关闭后不再弹出系统通知，但来自 MCP 和任务的通知仍会记录到历史。"] = "Une fois désactivées, les notifications système ne s'affichent plus, mais celles de MCP et des tâches restent enregistrées dans l'historique.",
+        ["通知时闪烁托盘图标"] = "Faire clignoter l'icône de la zone de notification",
+        ["关闭后通知到达时托盘图标保持常亮，不再闪烁。"] = "Une fois désactivé, l'icône reste fixe à l'arrivée d'une notification et ne clignote plus.",
         ["查看通知记录…"] = "Voir l'historique…",
         ["级别与时间段"] = "Niveaux et plages horaires",
         ["每个级别可单独启用，并按时间段屏蔽或仅在指定时段显示；勾选“常驻”时，通知图标会一直保留在系统托盘，直到打开主窗口或手动清除。时间段支持跨午夜（例如 22:00–08:00）。"] = "Chaque niveau peut être activé séparément et bloqué ou affiché uniquement pendant une plage horaire. Si « Permanent » est coché, l'icône de notification reste dans la zone de notification jusqu'à l'ouverture de la fenêtre principale ou son effacement manuel. Les plages peuvent passer minuit (par ex. 22:00–08:00).",

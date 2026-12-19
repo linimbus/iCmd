@@ -30,6 +30,7 @@ public sealed class SettingsForm : Form
     private CheckBox _startupHintCheck = null!;
 
     private CheckBox _notificationsEnabledCheck = null!;
+    private CheckBox _notificationBlinkCheck = null!;
     private readonly CheckBox[] _levelEnabled = new CheckBox[Levels.Length];
     private readonly CheckBox[] _levelPersistent = new CheckBox[Levels.Length];
     private readonly ComboBox[] _levelMode = new ComboBox[Levels.Length];
@@ -170,10 +171,15 @@ public sealed class SettingsForm : Form
             Margin = new Padding(10, 8, 0, 0)
         };
 
+        _notificationBlinkCheck = CreateCheckBox(Loc.T("通知时闪烁托盘图标"));
+
         var serviceGroup = CreateGroup(Loc.T("通知服务"), out var serviceTable);
         AddWide(serviceTable, _notificationsEnabledCheck);
         AddWide(serviceTable, CreateHintLabel(Loc.T(
             "关闭后不再弹出系统通知，但来自 MCP 和任务的通知仍会记录到历史。")));
+        AddWide(serviceTable, _notificationBlinkCheck);
+        AddWide(serviceTable, CreateHintLabel(Loc.T(
+            "关闭后通知到达时托盘图标保持常亮，不再闪烁。")));
 
         var historyRow = new FlowLayoutPanel
         {
@@ -489,6 +495,8 @@ public sealed class SettingsForm : Form
 
         UpdateHistoryCount();
 
+        _notificationBlinkCheck.Checked = _settings.NotificationIconBlink;
+
         _mcpEnabledCheck.Checked = _settings.McpEnabled;
         _mcpListCheck.Checked = _settings.McpAllowList;
         _mcpLogsCheck.Checked = _settings.McpAllowLogs;
@@ -646,6 +654,7 @@ public sealed class SettingsForm : Form
         _settings.NotifyOnFailure = _notifyCheck.Checked;
         _settings.ShowStartupHint = _startupHintCheck.Checked;
         _settings.NotificationsEnabled = _notificationsEnabledCheck.Checked;
+        _settings.NotificationIconBlink = _notificationBlinkCheck.Checked;
 
         for (var i = 0; i < Levels.Length; i++)
         {

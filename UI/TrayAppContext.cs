@@ -18,6 +18,7 @@ public sealed class TrayAppContext : ApplicationContext
     private readonly HotkeyManager _hotkeys;
     private readonly NotificationService _notifications;
     private readonly System.Windows.Forms.Timer _notificationIconTimer;
+    private readonly System.Windows.Forms.Timer _blinkTimer;
 
     private MainForm _main;
     private ContextMenuStrip _menu;
@@ -26,6 +27,9 @@ public sealed class TrayAppContext : ApplicationContext
     private ToolStripMenuItem _hotkeyMenu = null!;
     private ToolStripMenuItem _clearNotificationItem = null!;
     private NotificationLevel? _persistentLevel;
+    private NotificationLevel _blinkLevel = NotificationLevel.Normal;
+    private bool _blinkIconVisible = true;
+    private int _blinkRemaining;
     private string _lastHotkeyFailures = "";
     private volatile bool _exiting;
     private bool _cleaned;
@@ -72,6 +76,9 @@ public sealed class TrayAppContext : ApplicationContext
 
         _notificationIconTimer = new System.Windows.Forms.Timer { Interval = 7000 };
         _notificationIconTimer.Tick += (_, _) => RestoreTrayIcon();
+
+        _blinkTimer = new System.Windows.Forms.Timer { Interval = 450 };
+        _blinkTimer.Tick += (_, _) => BlinkTick();
 
         _activateThread = new Thread(ActivationLoop)
         {
@@ -495,6 +502,8 @@ public sealed class TrayAppContext : ApplicationContext
             _notificationIconTimer.Stop();
             if (!persistent)
                 _notificationIconTimer.Start();
+
+            StartTrayBlink(record.Level);
         }
         catch
         {
@@ -502,9 +511,75 @@ public sealed class TrayAppContext : ApplicationContext
         }
     }
 
+    /// <summary>通知到达时让托盘图标闪烁；设置中关闭后保持常亮。</summary>
+    private void StartTrayBlink(NotificationLevel level)
+    {
+        if (!_settings.NotificationIconBlink || _exiting) return;
+
+        _blinkLevel = level;
+        _blinkRemaining = 10;
+        _blinkIconVisible = true;
+
+        try
+        {
+            _tray.Icon = AppIcons.ForLevel(level);
+        }
+        catch
+        {
+            // 托盘图标切换失败不影响通知显示
+        }
+
+        _blinkTimer.Stop();
+        _blinkTimer.Start();
+    }
+
+    private void BlinkTick()
+    {
+        if (_exiting)
+        {
+            _blinkTimer.Stop();
+            return;
+        }
+
+        _blinkIconVisible = !_blinkIconVisible;
+        try
+        {
+            _tray.Icon = _blinkIconVisible
+                ? AppIcons.ForLevel(_blinkLevel)
+                : AppIcons.Blank;
+        }
+        catch
+        {
+            // 托盘图标切换失败时继续计时
+        }
+
+        if (--_blinkRemaining > 0) return;
+
+        _blinkTimer.Stop();
+        if (_exiting) return;
+
+        try
+        {
+            _tray.Icon = _persistentLevel is NotificationLevel persistent
+                ? AppIcons.ForLevel(persistent)
+                : AppIcons.Small;
+        }
+        catch
+        {
+            // 托盘图标恢复失败不影响运行
+        }
+    }
+
+    private void StopTrayBlink()
+    {
+        _blinkTimer.Stop();
+        _blinkRemaining = 0;
+    }
+
     /// <summary>清除常驻在系统托盘的通知标记（图标与提示文字）。</summary>
     private void ClearPersistentNotification()
     {
+        StopTrayBlink();
         if (_persistentLevel == null) return;
 
         _persistentLevel = null;
@@ -526,6 +601,7 @@ public sealed class TrayAppContext : ApplicationContext
     private void RestoreTrayIcon()
     {
         _notificationIconTimer.Stop();
+        StopTrayBlink();
         if (_exiting) return;
 
         try
@@ -647,6 +723,7 @@ public sealed class TrayAppContext : ApplicationContext
 
         try { _statusTimer.Stop(); } catch { }
         try { _notificationIconTimer.Stop(); _notificationIconTimer.Dispose(); } catch { }
+        try { _blinkTimer.Stop(); _blinkTimer.Dispose(); } catch { }
         try { _hotkeys.Dispose(); } catch { }
         try { _activateEvent.Set(); } catch { }
         try { _mcp?.Dispose(); } catch { }

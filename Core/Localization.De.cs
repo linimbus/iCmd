@@ -193,6 +193,8 @@ public static partial class Loc
         ["启用系统通知"] = "Systembenachrichtigungen aktivieren",
         ["通知服务"] = "Benachrichtigungsdienst",
         ["关闭后不再弹出系统通知，但来自 MCP 和任务的通知仍会记录到历史。"] = "Wenn ausgeschaltet, werden keine Systembenachrichtigungen mehr angezeigt; Benachrichtigungen von MCP und Aufgaben werden weiterhin im Verlauf gespeichert.",
+        ["通知时闪烁托盘图标"] = "Taskleistensymbol bei Benachrichtigung blinken lassen",
+        ["关闭后通知到达时托盘图标保持常亮，不再闪烁。"] = "Wenn ausgeschaltet, bleibt das Taskleistensymbol bei Eingang einer Benachrichtigung ruhig und blinkt nicht mehr.",
         ["查看通知记录…"] = "Verlauf anzeigen…",
         ["级别与时间段"] = "Stufen und Zeitfenster",
         ["每个级别可单独启用，并按时间段屏蔽或仅在指定时段显示；勾选“常驻”时，通知图标会一直保留在系统托盘，直到打开主窗口或手动清除。时间段支持跨午夜（例如 22:00–08:00）。"] = "Jede Stufe kann einzeln aktiviert und während eines Zeitfensters gesperrt oder nur darin angezeigt werden. Bei \"Dauerhaft\" bleibt das Benachrichtigungssymbol im Infobereich, bis das Hauptfenster geöffnet oder es manuell entfernt wird. Zeitfenster können über Mitternacht gehen (z. B. 22:00–08:00).",

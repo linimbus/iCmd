@@ -193,6 +193,8 @@ public static partial class Loc
         ["启用系统通知"] = "Enable system notifications",
         ["通知服务"] = "Notification Service",
         ["关闭后不再弹出系统通知，但来自 MCP 和任务的通知仍会记录到历史。"] = "When off, system notifications are no longer shown, but notifications from MCP and tasks are still recorded in history.",
+        ["通知时闪烁托盘图标"] = "Flash tray icon on notification",
+        ["关闭后通知到达时托盘图标保持常亮，不再闪烁。"] = "When off, the tray icon stays steady when a notification arrives and no longer flashes.",
         ["查看通知记录…"] = "View History…",
         ["级别与时间段"] = "Levels and Time Windows",
         ["每个级别可单独启用，并按时间段屏蔽或仅在指定时段显示；勾选“常驻”时，通知图标会一直保留在系统托盘，直到打开主窗口或手动清除。时间段支持跨午夜（例如 22:00–08:00）。"] = "Each level can be enabled separately and blocked or allowed only during a time window. When \"Persistent\" is checked, the notification icon stays in the system tray until the main window is opened or it is cleared manually. Time windows can span midnight (for example 22:00–08:00).",

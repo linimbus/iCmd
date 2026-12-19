@@ -10,11 +10,15 @@ internal static class AppIcons
 {
     private static readonly Lazy<Icon> LargeIcon = new(() => Load(32));
     private static readonly Lazy<Icon> SmallIcon = new(() => Load(16));
+    private static readonly Lazy<Icon> BlankIcon = new(CreateBlankIcon);
     private static readonly Dictionary<NotificationLevel, Icon> LevelIcons = new();
     private static readonly object LevelIconGate = new();
 
     public static Icon Large => LargeIcon.Value;
     public static Icon Small => SmallIcon.Value;
+
+    /// <summary>透明图标，用于通知到达时让托盘图标闪烁。</summary>
+    public static Icon Blank => BlankIcon.Value;
 
     /// <summary>通知级别对应的托盘图标（蓝/灰/红）。</summary>
     public static Icon ForLevel(NotificationLevel level)
@@ -44,6 +48,21 @@ internal static class AppIcons
         }
 
         return (Icon)SystemIcons.Application.Clone();
+    }
+
+    private static Icon CreateBlankIcon()
+    {
+        using var bitmap = new Bitmap(32, 32);
+        var handle = bitmap.GetHicon();
+        try
+        {
+            using var temporary = Icon.FromHandle(handle);
+            return (Icon)temporary.Clone();
+        }
+        finally
+        {
+            DestroyIcon(handle);
+        }
     }
 
     private static Icon CreateLevelIcon(NotificationLevel level)

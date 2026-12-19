@@ -19,6 +19,9 @@ public sealed class AppSettings
     /// <summary>系统通知总开关。</summary>
     public bool NotificationsEnabled { get; set; } = true;
 
+    /// <summary>收到通知时是否让托盘图标闪烁。</summary>
+    public bool NotificationIconBlink { get; set; } = true;
+
     /// <summary>次要通知规则。</summary>
     public NotificationLevelRule NotifyMinor { get; set; } = new();
 
