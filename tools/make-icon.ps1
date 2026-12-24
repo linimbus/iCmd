@@ -17,40 +17,42 @@ foreach ($s in $sizes) {
     $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
     $g.Clear([System.Drawing.Color]::Transparent)
 
-    $pad = [Math]::Max(0.5, $s * 0.025)
+    $pad = [Math]::Max(0.5, $s * 0.06)
     $rect = New-Object System.Drawing.RectangleF($pad, $pad, ($s - 2 * $pad), ($s - 2 * $pad))
-    $radius = [Math]::Max(2.0, $s * 0.23)
-    $d = $radius * 2.0
 
-    $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $path.AddArc($rect.X, $rect.Y, $d, $d, 180, 90)
-    $path.AddArc($rect.Right - $d, $rect.Y, $d, $d, 270, 90)
-    $path.AddArc($rect.Right - $d, $rect.Bottom - $d, $d, $d, 0, 90)
-    $path.AddArc($rect.X, $rect.Bottom - $d, $d, $d, 90, 90)
-    $path.CloseFigure()
+    $penWidth = [Math]::Max(1.5, $s * 0.115)
+    $outlineWidth = $penWidth + [Math]::Max(1.0, $s * 0.05)
+    $outlineColor = [System.Drawing.Color]::FromArgb(170, 82, 88, 98)
+    $outlinePen = New-Object System.Drawing.Pen($outlineColor, $outlineWidth)
+    $outlinePen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $outlinePen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $outlinePen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
 
-    $c1 = [System.Drawing.Color]::FromArgb(255, 10, 54, 104)
-    $c2 = [System.Drawing.Color]::FromArgb(255, 0, 120, 212)
-    $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, $c1, $c2, 45.0)
-    $g.FillPath($brush, $path)
-
-    $penWidth = [Math]::Max(1.25, $s * 0.085)
-    $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::White, $penWidth)
+    $c1 = [System.Drawing.Color]::FromArgb(255, 248, 249, 252)
+    $c2 = [System.Drawing.Color]::FromArgb(255, 198, 204, 214)
+    $glyphRect = New-Object System.Drawing.RectangleF($pad, $pad, ($s - 2 * $pad), ($s - 2 * $pad))
+    $glyphBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush($glyphRect, $c2, $c1, 90.0)
+    $pen = New-Object System.Drawing.Pen($glyphBrush, $penWidth)
     $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
     $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
     $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
 
     $points = @(
-        (New-Object System.Drawing.PointF(($s * 0.255), ($s * 0.295))),
-        (New-Object System.Drawing.PointF(($s * 0.465), ($s * 0.500))),
-        (New-Object System.Drawing.PointF(($s * 0.255), ($s * 0.705)))
+        (New-Object System.Drawing.PointF(($s * 0.215), ($s * 0.275))),
+        (New-Object System.Drawing.PointF(($s * 0.455), ($s * 0.500))),
+        (New-Object System.Drawing.PointF(($s * 0.215), ($s * 0.725)))
     )
+    $underscoreStart = New-Object System.Drawing.PointF(($s * 0.560), ($s * 0.725))
+    $underscoreEnd = New-Object System.Drawing.PointF(($s * 0.790), ($s * 0.725))
+
+    $g.DrawLines($outlinePen, $points)
+    $g.DrawLine($outlinePen, $underscoreStart, $underscoreEnd)
     $g.DrawLines($pen, $points)
-    $g.DrawLine($pen, ($s * 0.545), ($s * 0.705), ($s * 0.755), ($s * 0.705))
+    $g.DrawLine($pen, $underscoreStart, $underscoreEnd)
 
     $pen.Dispose()
-    $brush.Dispose()
-    $path.Dispose()
+    $glyphBrush.Dispose()
+    $outlinePen.Dispose()
     $g.Dispose()
 
     $ms = New-Object System.IO.MemoryStream
