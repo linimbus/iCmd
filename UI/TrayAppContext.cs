@@ -1,31 +1,44 @@
 using System.Diagnostics;
-using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Forms;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
 using iCmd.Core;
+using Wpf.Ui.Controls;
+using Application = System.Windows.Application;
+using ContextMenu = System.Windows.Controls.ContextMenu;
+using MenuItem = System.Windows.Controls.MenuItem;
+using Separator = System.Windows.Controls.Separator;
 
 namespace iCmd.UI;
 
-public sealed class TrayAppContext : ApplicationContext
+/// <summary>托盘应用上下文：托管托盘图标、通知、全局快捷键、MCP 服务与所有 WPF 窗口。</summary>
+public sealed class TrayAppContext : IDisposable
 {
     private readonly TaskManager _manager;
     private readonly NotifyIcon _tray;
-    private readonly Control _dispatcher;
+    private readonly Dispatcher _ui;
     private readonly EventWaitHandle _activateEvent;
     private readonly Thread _activateThread;
-    private readonly System.Windows.Forms.Timer _statusTimer;
+    private readonly DispatcherTimer _statusTimer;
     private readonly AppSettings _settings;
     private readonly HotkeyManager _hotkeys;
     private readonly NotificationService _notifications;
-    private readonly System.Windows.Forms.Timer _notificationIconTimer;
-    private readonly System.Windows.Forms.Timer _blinkTimer;
+    private readonly DispatcherTimer _notificationIconTimer;
+    private readonly DispatcherTimer _blinkTimer;
 
-    private MainForm _main;
-    private ContextMenuStrip _menu;
+    private MainWindow _main;
+    private ContextMenu _menu;
+    private Window? _menuHost;
     private McpServer? _mcp;
 
-    private ToolStripMenuItem _hotkeyMenu = null!;
-    private ToolStripMenuItem _clearNotificationItem = null!;
+    private MenuItem _hotkeyMenu = null!;
+    private MenuItem _clearNotificationItem = null!;
     private NotificationLevel? _persistentLevel;
     private NotificationLevel _blinkLevel = NotificationLevel.Normal;
     private bool _blinkIconVisible = true;
@@ -34,14 +47,11 @@ public sealed class TrayAppContext : ApplicationContext
     private volatile bool _exiting;
     private bool _cleaned;
 
-    public TrayAppContext(EventWaitHandle activateEvent)
+    public TrayAppContext(EventWaitHandle activateEvent, AppSettings settings)
     {
         _activateEvent = activateEvent;
-
-        _dispatcher = new Control();
-        _dispatcher.CreateControl();
-
-        _settings = DataStore.LoadSettings();
+        _ui = Dispatcher.CurrentDispatcher;
+        _settings = settings;
 
         _notifications = new NotificationService(_settings);
         _notifications.DisplayRequested += OnNotificationRequested;
@@ -55,29 +65,28 @@ public sealed class TrayAppContext : ApplicationContext
         _hotkeys = new HotkeyManager();
         _hotkeys.Pressed += OnHotkeyPressed;
 
-        _main = new MainForm(_manager);
+        _main = new MainWindow(_manager);
 
         _menu = BuildMenu();
         _tray = new NotifyIcon
         {
             Icon = AppIcons.Small,
             Text = "iCmd",
-            Visible = true,
-            ContextMenuStrip = _menu
+            Visible = true
         };
         _tray.DoubleClick += (_, _) => ShowMain();
+        _tray.MouseUp += TrayMouseUp;
         _tray.BalloonTipClicked += (_, _) => ShowMain();
 
         // 最小化/关闭到托盘时不弹出提示通知。
-
-        _statusTimer = new System.Windows.Forms.Timer { Interval = 1500 };
+        _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
         _statusTimer.Tick += (_, _) => UpdateTrayText();
         _statusTimer.Start();
 
-        _notificationIconTimer = new System.Windows.Forms.Timer { Interval = 7000 };
+        _notificationIconTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(7000) };
         _notificationIconTimer.Tick += (_, _) => RestoreTrayIcon();
 
-        _blinkTimer = new System.Windows.Forms.Timer { Interval = 450 };
+        _blinkTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
         _blinkTimer.Tick += (_, _) => BlinkTick();
 
         _activateThread = new Thread(ActivationLoop)
@@ -105,78 +114,139 @@ public sealed class TrayAppContext : ApplicationContext
         }
     }
 
-    private ContextMenuStrip BuildMenu()
+    private ContextMenu BuildMenu()
     {
-        var menu = new ContextMenuStrip
+        var menu = new ContextMenu();
+        try
         {
-            ShowImageMargin = false,
-            ShowCheckMargin = false,
-            Font = Theme.Body
-        };
-
-        var open = new ToolStripMenuItem(Loc.T("打开任务列表")) { Font = Theme.BodyBold };
-        open.Click += (_, _) => ShowMain();
-
-        var add = new ToolStripMenuItem(Loc.T("添加任务…"));
-        add.Click += (_, _) => AddTaskFromTray();
-
-        var startAll = new ToolStripMenuItem(Loc.T("全部启动"));
-        startAll.Click += (_, _) => _manager.StartAll();
-
-        var stopAll = new ToolStripMenuItem(Loc.T("全部停止"));
-        stopAll.Click += (_, _) => StopAll();
-
-        _hotkeyMenu = new ToolStripMenuItem(Loc.T("快捷键"));
-        _hotkeyMenu.DropDownOpening += (_, _) => RebuildHotkeyMenu();
-
-        var settings = new ToolStripMenuItem(Loc.T("设置…"));
-        settings.Click += (_, _) => ShowSettings();
-
-        var notifications = new ToolStripMenuItem(Loc.T("通知记录…"));
-        notifications.Click += (_, _) => ShowNotifications();
-
-        _clearNotificationItem = new ToolStripMenuItem(Loc.T("清除常驻通知"))
+            menu.FontFamily = new FontFamily(Loc.UiFontName);
+        }
+        catch
         {
-            Enabled = _persistentLevel != null
-        };
-        _clearNotificationItem.Click += (_, _) => ClearPersistentNotification();
+            // 字体不可用时沿用系统默认菜单字体
+        }
 
-        var openData = new ToolStripMenuItem(Loc.T("打开数据目录"));
-        openData.Click += (_, _) => OpenDataDirectory();
-
-        var about = new ToolStripMenuItem(Loc.T("关于 iCmd"));
-        about.Click += (_, _) => ShowAbout();
-
-        var exit = new ToolStripMenuItem(Loc.T("退出"));
-        exit.Click += (_, _) => ExitApp();
-
-        menu.Items.AddRange(new ToolStripItem[]
+        MenuItem Item(string header, SymbolRegular icon, RoutedEventHandler click)
         {
-            open,
-            add,
-            new ToolStripSeparator(),
-            startAll,
-            stopAll,
-            _hotkeyMenu,
-            new ToolStripSeparator(),
-            settings,
-            notifications,
-            _clearNotificationItem,
-            openData,
-            about,
-            new ToolStripSeparator(),
-            exit
-        });
+            var item = new MenuItem
+            {
+                Header = header,
+                Icon = new SymbolIcon(icon) { FontSize = 15 }
+            };
+            item.Click += click;
+            return item;
+        }
 
-        menu.Opening += (_, _) =>
+        var open = Item(Loc.T("打开任务列表"), SymbolRegular.Open24, (_, _) => ShowMain());
+        open.FontWeight = FontWeights.SemiBold;
+
+        var add = Item(Loc.T("添加任务…"), SymbolRegular.Add24, (_, _) => AddTaskFromTray());
+        var startAll = Item(Loc.T("全部启动"), SymbolRegular.Play24, (_, _) => _manager.StartAll());
+        var stopAll = Item(Loc.T("全部停止"), SymbolRegular.Stop24, (_, _) => StopAll());
+
+        _hotkeyMenu = Item(Loc.T("快捷键"), SymbolRegular.PanelLeftKey24, (_, _) => { });
+        _hotkeyMenu.SubmenuOpened += (_, _) => RebuildHotkeyMenu();
+
+        var settings = Item(Loc.T("设置…"), SymbolRegular.Settings24, (_, _) => ShowSettings());
+        var notifications = Item(Loc.T("通知记录…"), SymbolRegular.History24, (_, _) => ShowNotifications());
+
+        _clearNotificationItem = Item(
+            Loc.T("清除常驻通知"),
+            SymbolRegular.Broom24,
+            (_, _) => ClearPersistentNotification());
+        _clearNotificationItem.IsEnabled = _persistentLevel != null;
+
+        var openData = Item(Loc.T("打开数据目录"), SymbolRegular.FolderOpen24, (_, _) => OpenDataDirectory());
+        var about = Item(Loc.T("关于 iCmd"), SymbolRegular.Info24, (_, _) => ShowAbout());
+        var exit = Item(Loc.T("退出"), SymbolRegular.Power24, (_, _) => ExitApp());
+
+        menu.Items.Add(open);
+        menu.Items.Add(add);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(startAll);
+        menu.Items.Add(stopAll);
+        menu.Items.Add(_hotkeyMenu);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(settings);
+        menu.Items.Add(notifications);
+        menu.Items.Add(_clearNotificationItem);
+        menu.Items.Add(openData);
+        menu.Items.Add(about);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(exit);
+
+        menu.Opened += (_, _) =>
         {
-            _clearNotificationItem.Enabled = _persistentLevel != null;
+            _clearNotificationItem.IsEnabled = _persistentLevel != null;
         };
 
         return menu;
     }
 
-    private IWin32Window? OwnerWindow => _main.Visible ? _main : null;
+    private void TrayMouseUp(object? sender, System.Windows.Forms.MouseEventArgs e)
+    {
+        if (_exiting || e.Button != MouseButtons.Right) return;
+        ShowTrayMenu();
+    }
+
+    /// <summary>在鼠标位置打开 Fluent 风格的托盘菜单；使用一个隐藏宿主窗口保证点击菜单外部时能正常关闭。</summary>
+    private void ShowTrayMenu()
+    {
+        if (_exiting) return;
+
+        if (_menu.IsOpen)
+        {
+            _menu.IsOpen = false;
+            return;
+        }
+
+        EnsureMenuHost();
+        try
+        {
+            _menuHost!.Activate();
+            var hwnd = new WindowInteropHelper(_menuHost).Handle;
+            if (hwnd != IntPtr.Zero) SetForegroundWindow(hwnd);
+        }
+        catch
+        {
+            // 激活失败时仍尝试显示菜单
+        }
+
+        _menu.Placement = PlacementMode.MousePoint;
+        _menu.HorizontalOffset = 0;
+        _menu.VerticalOffset = 0;
+        _menu.IsOpen = true;
+    }
+
+    private void EnsureMenuHost()
+    {
+        if (_menuHost != null) return;
+
+        _menuHost = new Window
+        {
+            Width = 1,
+            Height = 1,
+            Left = -32000,
+            Top = -32000,
+            WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false,
+            ShowActivated = true,
+            AllowsTransparency = true,
+            Background = Brushes.Transparent,
+            Focusable = false,
+            Title = "iCmd.MenuHost"
+        };
+        _menuHost.Show();
+    }
+
+    private void RebuildMenu()
+    {
+        if (_menu.IsOpen) _menu.IsOpen = false;
+        _menu = BuildMenu();
+    }
+
+    private Window? OwnerWindow => _main.IsVisible ? _main : null;
 
     private void ShowMain()
     {
@@ -187,10 +257,10 @@ public sealed class TrayAppContext : ApplicationContext
 
     private void AddTaskFromTray()
     {
-        using var editor = new TaskEditorForm(null, UsedHotkeys());
-        var owner = OwnerWindow;
-        var result = owner == null ? editor.ShowDialog() : editor.ShowDialog(owner);
-        if (result != DialogResult.OK || editor.Result == null) return;
+        if (_exiting) return;
+
+        var editor = new TaskEditorWindow(null, UsedHotkeys());
+        if (Ui.ShowModal(editor, OwnerWindow) != true || editor.Result == null) return;
 
         var id = _manager.Add(editor.Result);
         ShowMain();
@@ -206,7 +276,7 @@ public sealed class TrayAppContext : ApplicationContext
 
     private void RebuildHotkeyMenu()
     {
-        _hotkeyMenu.DropDownItems.Clear();
+        _hotkeyMenu.Items.Clear();
 
         var tasks = _manager.GetTasks()
             .Where(t => t.Task.Enabled && !string.IsNullOrWhiteSpace(t.Task.Hotkey))
@@ -214,11 +284,11 @@ public sealed class TrayAppContext : ApplicationContext
 
         if (tasks.Count == 0)
         {
-            _hotkeyMenu.DropDownItems.Add(new ToolStripMenuItem(Loc.T("暂无快捷键")) { Enabled = false });
-            _hotkeyMenu.DropDownItems.Add(new ToolStripSeparator());
-            var hint = new ToolStripMenuItem(Loc.T("在任务编辑中设置…"));
+            _hotkeyMenu.Items.Add(new MenuItem { Header = Loc.T("暂无快捷键"), IsEnabled = false });
+            _hotkeyMenu.Items.Add(new Separator());
+            var hint = new MenuItem { Header = Loc.T("在任务编辑中设置…") };
             hint.Click += (_, _) => ShowMain();
-            _hotkeyMenu.DropDownItems.Add(hint);
+            _hotkeyMenu.Items.Add(hint);
             return;
         }
 
@@ -228,14 +298,15 @@ public sealed class TrayAppContext : ApplicationContext
                 ? $"{info.Task.Hotkey}    {info.Task.Name}" +
                   Loc.F("（运行中 {0}/{1}）", info.RunningCount, info.MaxInstances)
                 : $"{info.Task.Hotkey}    {info.Task.Name}";
-            var item = new ToolStripMenuItem(label)
+            var item = new MenuItem
             {
-                Enabled = info.RunningCount < info.MaxInstances
+                Header = label,
+                IsEnabled = info.RunningCount < info.MaxInstances
             };
             var taskId = info.Task.Id;
             var hotkey = info.Task.Hotkey;
             item.Click += (_, _) => _manager.StartTask(taskId, Loc.F("快捷键 {0}", hotkey));
-            _hotkeyMenu.DropDownItems.Add(item);
+            _hotkeyMenu.Items.Add(item);
         }
     }
 
@@ -285,15 +356,15 @@ public sealed class TrayAppContext : ApplicationContext
     {
         if (_manager.RunningCount == 0) return;
 
-        var result = MessageBox.Show(
+        var confirmed = Dialogs.Confirm(
             OwnerWindow,
-            Loc.T("确定要停止所有正在运行的任务吗？"),
             Loc.T("全部停止"),
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Question,
-            MessageBoxDefaultButton.Button2);
+            Loc.T("确定要停止所有正在运行的任务吗？"),
+            Loc.T("确定"),
+            Loc.T("取消"),
+            danger: true);
 
-        if (result == DialogResult.Yes)
+        if (confirmed)
             _manager.StopAll();
     }
 
@@ -310,17 +381,16 @@ public sealed class TrayAppContext : ApplicationContext
         }
         catch (Exception ex)
         {
-            MessageBox.Show(OwnerWindow, Loc.T("无法打开数据目录：\n") + ex.Message, "iCmd",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Dialogs.Alert(OwnerWindow, "iCmd", Loc.T("无法打开数据目录：\n") + ex.Message, Loc.T("确定"));
         }
     }
 
     private void ShowSettings()
     {
-        using var form = new SettingsForm(_settings, _notifications);
-        var owner = OwnerWindow;
-        var result = owner == null ? form.ShowDialog() : form.ShowDialog(owner);
-        if (result != DialogResult.OK) return;
+        if (_exiting) return;
+
+        var window = new SettingsWindow(_settings, _notifications);
+        if (Ui.ShowModal(window, OwnerWindow) != true) return;
 
         ApplyLanguageChange();
         StartMcp(notify: true);
@@ -333,19 +403,13 @@ public sealed class TrayAppContext : ApplicationContext
         if (string.Equals(target, Loc.CurrentCode, StringComparison.OrdinalIgnoreCase)) return;
 
         Loc.SetLanguage(_settings.Language);
-        Theme.ApplyLanguage();
 
-        var wasVisible = _main.Visible;
+        var wasVisible = _main.IsVisible;
         _main.ReallyClose = true;
-        _main.Hide();
-        _main.Dispose();
-        _main = new MainForm(_manager);
+        _main.Close();
+        _main = new MainWindow(_manager);
 
-        var oldMenu = _menu;
-        _menu = BuildMenu();
-        _tray.ContextMenuStrip = _menu;
-        oldMenu.Dispose();
-
+        RebuildMenu();
         UpdateTrayText();
         if (wasVisible) _main.ShowMainWindow();
     }
@@ -354,10 +418,8 @@ public sealed class TrayAppContext : ApplicationContext
     {
         if (_exiting) return;
 
-        using var form = new NotificationsForm(_notifications);
-        var owner = OwnerWindow;
-        if (owner == null) form.ShowDialog();
-        else form.ShowDialog(owner);
+        var window = new NotificationsWindow(_notifications);
+        Ui.ShowModal(window, OwnerWindow);
     }
 
     private void StartMcp(bool notify)
@@ -379,13 +441,12 @@ public sealed class TrayAppContext : ApplicationContext
 
             if (notify)
             {
-                MessageBox.Show(
+                Dialogs.Alert(
                     OwnerWindow,
+                    Loc.T("MCP 服务"),
                     Loc.F("MCP 服务启动失败（{0}:{1}）：\n{2}",
                         _settings.McpAddress, _settings.McpPort, ex.Message),
-                    Loc.T("MCP 服务"),
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
+                    Loc.T("确定"));
             }
             else
             {
@@ -402,8 +463,7 @@ public sealed class TrayAppContext : ApplicationContext
             Loc.F("数据目录：{0}", DataStore.Root) + "\n\n" +
             Loc.T("双击托盘图标可打开任务列表。");
 
-        MessageBox.Show(OwnerWindow, text, Loc.T("关于 iCmd"),
-            MessageBoxButtons.OK, MessageBoxIcon.Information);
+        Dialogs.Alert(OwnerWindow, Loc.T("关于 iCmd"), text, Loc.T("确定"));
     }
 
     private void ExitApp()
@@ -413,23 +473,25 @@ public sealed class TrayAppContext : ApplicationContext
         var running = _manager.RunningCount;
         if (running > 0)
         {
-            var result = MessageBox.Show(
+            var confirmed = Dialogs.Confirm(
                 OwnerWindow,
-                Loc.F("当前有 {0} 个任务正在运行。\n退出 iCmd 将终止这些任务。\n\n确定要退出吗？", running),
                 Loc.T("退出 iCmd"),
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning,
-                MessageBoxDefaultButton.Button2);
+                Loc.F("当前有 {0} 个任务正在运行。\n退出 iCmd 将终止这些任务。\n\n确定要退出吗？", running),
+                Loc.T("确定"),
+                Loc.T("取消"),
+                danger: true);
 
-            if (result != DialogResult.Yes) return;
+            if (!confirmed) return;
         }
 
         _exiting = true;
         _statusTimer.Stop();
+        _notificationIconTimer.Stop();
+        _blinkTimer.Stop();
         _tray.Visible = false;
         _main.ReallyClose = true;
         _main.Close();
-        ExitThread();
+        Application.Current.Shutdown();
     }
 
     private void OnTaskFailed(object? sender, TaskFailedEventArgs e)
@@ -635,7 +697,7 @@ public sealed class TrayAppContext : ApplicationContext
     {
         if (_exiting) return;
 
-        if (_dispatcher.InvokeRequired)
+        if (!_ui.CheckAccess())
         {
             Post(() => ShowBalloon(title, text, icon));
             return;
@@ -675,14 +737,18 @@ public sealed class TrayAppContext : ApplicationContext
 
     private void Post(Action action)
     {
-        if (_exiting || _dispatcher.IsDisposed) return;
+        if (_exiting || _ui.HasShutdownStarted || _ui.HasShutdownFinished) return;
 
         try
         {
-            if (_dispatcher.InvokeRequired)
-                _dispatcher.BeginInvoke(action);
-            else
+            if (_ui.CheckAccess())
                 action();
+            else
+                _ui.BeginInvoke(action);
+        }
+        catch (TaskCanceledException)
+        {
+            // 应用正在退出
         }
         catch (ObjectDisposedException)
         {
@@ -690,7 +756,7 @@ public sealed class TrayAppContext : ApplicationContext
         }
         catch (InvalidOperationException)
         {
-            // 窗口句柄已销毁
+            // 调度器已关闭
         }
     }
 
@@ -722,8 +788,8 @@ public sealed class TrayAppContext : ApplicationContext
         _exiting = true;
 
         try { _statusTimer.Stop(); } catch { }
-        try { _notificationIconTimer.Stop(); _notificationIconTimer.Dispose(); } catch { }
-        try { _blinkTimer.Stop(); _blinkTimer.Dispose(); } catch { }
+        try { _notificationIconTimer.Stop(); } catch { }
+        try { _blinkTimer.Stop(); } catch { }
         try { _hotkeys.Dispose(); } catch { }
         try { _activateEvent.Set(); } catch { }
         try { _mcp?.Dispose(); } catch { }
@@ -735,20 +801,21 @@ public sealed class TrayAppContext : ApplicationContext
             _tray.Dispose();
         }
         catch { }
-        try { _menu.Dispose(); } catch { }
-        try { _main.Dispose(); } catch { }
-        try { _dispatcher.Dispose(); } catch { }
+        try { _menu.IsOpen = false; } catch { }
+        try { _menuHost?.Close(); } catch { }
+        try
+        {
+            _main.ReallyClose = true;
+            _main.Close();
+        }
+        catch { }
     }
 
-    protected override void ExitThreadCore()
+    public void Dispose()
     {
         Cleanup();
-        base.ExitThreadCore();
     }
 
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing) Cleanup();
-        base.Dispose(disposing);
-    }
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
 }

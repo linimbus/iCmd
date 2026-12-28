@@ -1,6 +1,6 @@
 # iCmd 功能全景与 AI 复刻开发指南
 
-> 适用版本：iCmd v1.5.2（.NET 10 / WinForms / Windows 11 x64）
+> 适用版本：iCmd v1.5.3（.NET 10 / WPF + WPF-UI 4.3.0 / Windows 11 x64）
 >
 > 本文档面向两类读者：
 > 1. 想了解 iCmd 现在到底有哪些功能的人；
@@ -16,8 +16,8 @@
 
 **核心特征**
 
-- 原生 WinForms，单进程单实例，不依赖第三方 NuGet 包。
-- 无主窗口常驻托盘，双击托盘图标才显示任务列表。
+- WPF + WPF-UI 4.3.0（Fluent Design）界面，单进程单实例；仅托盘图标 `NotifyIcon` 与全局热键 `NativeWindow` 保留 WinForms 互操作。
+- 无主窗口常驻托盘，双击托盘图标才显示任务列表；界面以 C# 代码构建，无需 XAML。
 - 任务可手动、定时、开机启动、全局快捷键触发。
 - 无头（隐藏窗口）/ 有头（显示程序窗口）两种运行模式。
 - 多实例、超时停止、失败自动重试。
@@ -31,12 +31,12 @@
 | 项 | 选型 |
 | --- | --- |
 | 语言 / 运行时 | C# / .NET 10（`net10.0-windows`） |
-| UI 框架 | Windows Forms（`UseWindowsForms=true`） |
+| UI 框架 | WPF（`UseWPF=true`，`FluentWindow` + WPF-UI 4.3.0 浅色 Fluent 主题）；`UseWindowsForms=true` 仅用于托盘与热键互操作 |
 | DPI | `PerMonitorV2`，同时支持 100%–200% 缩放 |
 | 进程通信 | 内置 `TcpListener` 实现的 HTTP + JSON-RPC（非 ASP.NET Core） |
-| 系统集成 | `NotifyIcon`、`NativeWindow` + `RegisterHotKey`、注册表 `Run` 项、启动文件夹快捷方式 |
+| 系统集成 | WinForms `NotifyIcon` 托盘图标/气泡、`NativeWindow` + `RegisterHotKey`、WPF 托盘/行右键 `ContextMenu`、注册表 `Run` 项、启动文件夹快捷方式 |
 | 数据存储 | `System.Text.Json`，文件存储于 `%APPDATA%\iCmd` |
-| 发布产物 | 框架依赖单文件 `iCmd.exe`（约 330 KB，需 .NET 10 Desktop Runtime x64） |
+| 发布产物 | 框架依赖单文件 `iCmd.exe`（需 .NET 10 Desktop Runtime x64） |
 
 ---
 
@@ -44,27 +44,28 @@
 
 ### 2.1 应用生命周期与托盘
 
-- **单实例**：使用命名互斥量 `Local\iCmd.SingleInstance`；重复启动时向已运行实例发送激活事件（`Local\iCmd.Activate`），旧实例打开主窗口后新进程退出。
+- **单实例**：使用命名互斥量 `Local\iCmd.SingleInstance`；重复启动时向已运行实例发送激活事件（`Local\iCmd.Activate`），旧实例通过后台等待线程收到事件后在 WPF Dispatcher 打开主窗口，新进程退出。
 - **托盘常驻**：启动后只创建 `NotifyIcon`，不显示任务栏按钮；托盘图标默认使用 16×16 应用图标，提示文字带运行状态（如 `iCmd · 2 个实例运行中 / 5 个任务`、`iCmd · 紧急通知`）。
 - **托盘交互**：
   - 双击图标或点击通知气泡：打开任务列表。
-  - 右键菜单：打开任务列表、添加任务…、全部启动、全部停止、快捷键（子菜单）、设置…、通知记录…、清除常驻通知（无通知时禁用）、打开数据目录、关于 iCmd、退出。
+  - 右键菜单（WPF Fluent `ContextMenu`，带 Symbol 图标和“快捷键”子菜单）：打开任务列表、添加任务…、全部启动、全部停止、快捷键（子菜单）、设置…、通知记录…、清除常驻通知（无通知时禁用）、打开数据目录、关于 iCmd、退出。
 - **窗口行为**：
   - 主窗口关闭/最小化都隐藏到托盘，不退出程序；最小化到托盘不弹提示。
   - 退出时若仍有任务运行，弹出确认框列出运行任务数量；确认后终止由 iCmd 启动的任务进程。
 - **首次启动提示**：可配置（`showStartupHint`）弹出气泡提示“iCmd 正在后台运行 / 双击托盘图标打开任务列表，右键可添加命令”。
-- **关于对话框**：显示版本号、简介、数据目录路径。
+- **关于对话框**：Fluent 对话框，显示版本号、简介、数据目录路径。
 
 ### 2.2 任务管理（主窗口）
 
-主窗口使用原生 `DataGridView` 展示任务，底部操作按钮左对齐，可随窗口宽度自动换行。
+主窗口为 WPF `FluentWindow`（自定义标题栏），使用带 Fluent 主题的 WPF `DataGrid` 展示任务，底部操作按钮左对齐，可随窗口宽度自动换行。
 
-- **列表列**：状态、任务名称、命令、执行计划、快捷键、运行次数、实例、上次运行、下次运行、退出码。
+- **列表列（11 列）**：状态、任务名称、命令、执行计划、快捷键、运行次数、实例、上次运行、下次运行、退出码、PID。
 - **状态徽标**：运行中（绿色）、已停止（灰色）、已禁用（黄色）、异常（红色）。
 - **搜索与筛选**：
   - 搜索框检索任务名称、命令、参数、工作目录等，支持占位提示“搜索任务或命令”。
   - 筛选下拉：全部任务 / 运行中 / 已停止 / 已禁用。
-  - 下拉框使用 `OwnerDrawFixed` 并动态同步高度，保证与搜索框等高。
+  - 下拉框使用 WPF-UI `ComboBox`，与搜索框同为 36 逻辑像素高。
+- **横向滚动**：`Ui.FitHorizontalScroll` 在星号列最小宽度总和超过可视宽度时启用横向滚动条，默认宽度下不出现多余滚动条。
 - **空状态**：无任务时提示“暂无任务 / 点击添加创建第一个后台命令”；筛选无结果时提示“没有匹配的任务 / 试试调整搜索或筛选条件”。
 - **操作按钮**：添加、启动、停止、重启、编辑、日志、删除（危险色）。按钮下方为状态栏/提示区。
 - **行内右键菜单**：启动任务（多实例时为“启动新实例”）、停止任务（多实例时为“停止全部实例”）、重启任务、编辑任务…、查看日志…、复制命令行、禁用/启用任务、删除任务。
@@ -88,7 +89,7 @@
 - **执行计划**：
   - 计划方式：手动运行 / 固定间隔 / 每天定时
   - 固定间隔：数值 1–100000 × 单位（秒/分钟/小时），界面文案“执行一次”
-  - 每天定时：`DateTimePicker`（`HH:mm`）
+  - 每天定时：`TimeField`（小时/分钟下拉选择，`HH:mm`）
   - “iCmd 启动时立即运行一次”（`RunOnStartup`）
   - 全局快捷键（可选）：点击输入框直接按组合键录入，`Backspace` 或“清除”移除
   - 计划方式切换时动态显示/隐藏对应输入控件
@@ -177,7 +178,7 @@
 
 - 设置 → 常规 → 界面语言下拉：跟随系统、简体中文、繁體中文、English、日本語、한국어、Deutsch、Français。
 - 中文为源语言与回退语言；各语言文案在 `Localization.*.cs` 中以中文 key 映射到本地化文本。
-- 保存设置后立即生效：重建主窗口与托盘菜单，重新应用字体（`Loc.UiFontName` 通过 `Application.SetDefaultFont` / `Theme.ApplyLanguage`），保证中日韩字形正确。
+- 保存设置后立即生效：重建主窗口与托盘菜单，刷新 WPF 字体（`Loc.UiFontName` 应用于 `FontFamily` / `FontIconFontFamily`），保证中日韩字形正确。
 - “跟随系统”根据 Windows 显示语言自动选择语言。
 - 本次新增文案已同步到 6 个非中文语言文件（繁體中文、English、日本語、한국어、Deutsch、Français）。
 
@@ -258,14 +259,19 @@
 
 ### 2.12 界面与主题规范
 
-- `Theme` 统一颜色、字体（Segoe UI / 语言对应字体）与等宽日志字体；支持语言切换后重建字体。
-- 主窗口和编辑窗口使用 `TableLayoutPanel` + `FlowLayoutPanel` 实现自适应布局，确保：
+- 基于 WPF-UI 4.3.0 浅色 Fluent 主题：`App` 加载 `ThemesDictionary`（Light）与 `ControlsDictionary`，并调用 `ApplicationThemeManager.Apply(ApplicationTheme.Light)`。
+- 所有窗口继承 `Wpf.Ui.Controls.FluentWindow`，通过 `Ui.InitWindow` / `Ui.CreateShell` 统一自定义标题栏、背景、字体与尺寸限制；界面全部用 C# 代码构建（无 XAML），`Ui` 提供按钮、输入框、ComboBox、NumberBox、Hint、卡片 `GroupCard`、`FormGrid`、`TimeField`、`Footer` 与模态窗口辅助。
+- 卡片式分组与 Fluent 按钮外观：`Button` / `PrimaryButton`（默认主色）/ `Danger`（危险操作）；`ControlAppearance` 区分主要、次要、危险按钮；图标使用 `SymbolIcon`（Segoe Fluent Icons）。
+- 高 DPI（PerMonitorV2 + WPF 设备无关像素）下自适应布局，确保：
   - 192 DPI（200%）下控件完整可见、不溢出。
-  - 文字宽度统一通过 `Ui.MeasureTextWidth` 测量（内部处理 DPI 缩放），避免直接使用 `TextRenderer.MeasureText` 造成尺寸翻倍。
-  - 搜索框与筛选下拉框等高。
-  - 操作按钮位于表格下方、左对齐、可换行。
+  - 搜索框与筛选下拉框同为 36 逻辑像素高。
+  - 操作按钮位于表格下方、左对齐、可换行，“添加”固定首位。
   - 对话框底部 36 逻辑像素按钮，右对齐，保存/确定在前、取消在后。
-- 自定义圆角按钮（`Ui.CreateDialogButton` / `Ui.CreateButton` / `ModernButton`）统一尺寸与悬停/按下状态。
+  - 主窗口 DataGrid 使用星号列 + 最小宽度；`Ui.FitHorizontalScroll` 仅在列最小宽度总和超出可视宽度时显示横向滚动条，消除 WPF DataGrid 约 2–3px 的假溢出。
+  - `TimeField` 的小时/分钟下拉宽度至少 72 逻辑像素，避免 WPF-UI ComboBox 选中文本被裁切。
+- 对话框不使用系统 MessageBox：`Dialogs.Confirm`（支持危险确认样式）与 `Dialogs.Alert` 为自绘 `FluentWindow`，同步返回结果，按钮文案可本地化。
+- 文件选择/目录选择使用 WPF `Microsoft.Win32.OpenFileDialog` 与 WinForms `FolderBrowserDialog`。
+- 托盘右键菜单与表格行右键菜单均使用 WPF `ContextMenu`，托盘菜单通过隐藏宿主窗口激活后在最前端弹出。
 
 ### 2.13 构建、测试与发布
 
@@ -273,7 +279,7 @@
 - 运行：`dotnet run --project iCmd.csproj`。
 - 发布：`publish.cmd` 生成框架依赖单文件 `publish\iCmd.exe` 和 `iCmd-win-x64.zip`（zip 内仅含 `iCmd.exe` + `README.md`）。
 - 版本号同时体现在 `iCmd.csproj`（`Version` / `FileVersion`）、窗口标题/关于对话框（`AppInfo.Version`）和 MCP `initialize` 的 `serverInfo.version`。
-- 仓库发布规范：小功能/修复按小版本递进，如 `1.5.0 → 1.5.1 → 1.5.2`，不再升级到 1.6/2.0（除非明确要求）。
+- 仓库发布规范：小功能/修复按小版本递进，如 `1.5.0 → 1.5.1 → 1.5.2 → 1.5.3`，不再升级到 1.6/2.0（除非明确要求）。
 - 发布流程（PowerShell）：构建 → `publish.cmd` → 停止旧进程并复制/替换已安装 `iCmd.exe` → 启动验证 `Version=` → 校验 MCP `initialize` 返回版本 → Git 提交/推送 → `gh release create/upload`。
 
 ---
@@ -283,9 +289,11 @@
 ### 3.1 分层
 
 ```
-Program.cs                 入口：单实例互斥 + 激活事件 + DPI/视觉样式 + 加载语言/字体 + 启动托盘上下文
+Program.cs                 入口：单实例互斥 + 激活事件 + DPI 感知 + 启动 WPF App
+App.cs                     WPF Application：加载浅色 Fluent 主题与 WPF-UI 控件字典、读取设置与语言、创建并释放 TrayAppContext
+iCmd.csproj                项目配置（UseWPF + UseWindowsForms 互操作、WPF-UI 4.3.0、版本号）
 
-Core/                      纯逻辑与基础设施（尽量不依赖 WinForms 控件）
+Core/                      纯逻辑与基础设施（不依赖 WPF/WinForms 控件）
   AppInfo.cs               版本等应用信息
   DataStore.cs             AppSettings / NotificationLevelRule 等设置模型 + JSON 读写 + 路径解析
   TaskDefinition.cs        任务定义模型、计划类型、输出编码、格式化辅助
@@ -300,30 +308,31 @@ Core/                      纯逻辑与基础设施（尽量不依赖 WinForms �
   Localization.cs          语言选项、当前语言、T()/F() 回退与插值
   Localization.*.cs        各语言字典
 
-UI/                        WinForms 界面与系统集成
-  TrayAppContext.cs        ApplicationContext：托盘图标/菜单、窗口显示、通知气泡/闪烁、常驻通知、快捷键、MCP 启动
-  MainForm.cs              任务列表主窗口（搜索/筛选/表格/操作按钮/右键菜单）
-  TaskEditorForm.cs        任务添加/编辑表单
-  SettingsForm.cs          设置三个选项卡（常规/通知/MCP）
-  LogViewerForm.cs         日志查看器
-  NotificationsForm.cs     通知历史查看器
-  AppIcons.cs              应用图标与按通知级别着色/灰度的托盘图标、透明空白图标
-  HotkeyManager.cs         隐藏 NativeWindow 接收 WM_HOTKEY，注册/重注册全局快捷键
-  Theme.cs                 颜色与字体
-  Ui.cs                    通用控件样式、绘制辅助、DPI 文本测量、圆角按钮、对话框按钮
+UI/                        WPF 界面（FluentWindow + WPF-UI）与系统集成
+  TrayAppContext.cs        IDisposable 托盘上下文：托盘图标/菜单、Dispatcher 定时器、窗口显示、通知气泡/闪烁、常驻通知、快捷键、MCP 启动与退出清理
+  MainWindow.cs            任务列表主窗口（标题/搜索/筛选/DataGrid/操作按钮/右键菜单/状态栏）
+  TaskEditorWindow.cs      任务添加/编辑表单（卡片分组、快捷键捕获、校验）
+  SettingsWindow.cs        设置三个选项卡（常规/通知/MCP）
+  LogViewerWindow.cs       日志查看器
+  NotificationsWindow.cs   通知历史查看器
+  Dialogs.cs               自绘 Fluent 确认/提示对话框
+  TaskRow.cs               主窗口表格行视图模型（状态徽标配色、格式化字段、悬浮提示）
+  Ui.cs                    通用 Fluent 窗口/控件/卡片/表单/按钮/Footer/FitHorizontalScroll/模态辅助
+  AppIcons.cs              （WinForms 互操作）应用图标与按通知级别着色/灰度的托盘图标、透明空白图标
+  HotkeyManager.cs         （WinForms 互操作）隐藏 NativeWindow 接收 WM_HOTKEY，注册/重注册全局快捷键
 
 Assets/iCmd.ico            应用图标资源
-app.manifest               应用清单（DPI 感知等）
+app.manifest               应用清单（PerMonitorV2、longPathAware 等）
 README.md                  用户文档
 docs/FEATURES-AND-AI-GUIDE.md  本文档
 ```
 
 ### 3.2 关键运行链路
 
-1. **启动**：`Program.Main` 获取互斥量 → 读取设置并应用语言 → 创建 `TrayAppContext` → 初始化 `TaskManager`、`NotificationService`、托盘图标/菜单/定时器 → 加载任务并启动调度 → 初始化热键 → 启动 MCP → 检测自启动/读取失败并气泡提示。
+1. **启动**：`Program.Main` 获取互斥量并创建激活事件 → `App` 加载 WPF-UI 浅色主题、读取设置并应用语言 → 创建 `TrayAppContext`（初始化 `TaskManager`、`NotificationService`、托盘图标/菜单/定时器，后台线程等待激活事件）→ 加载任务并启动调度 → 初始化热键 → 启动 MCP → 检测自启动/读取失败并气泡提示。`App` 在退出或会话结束时释放托盘上下文。
 2. **计划触发**：`TaskManager` 内部 `System.Threading.Timer` 周期检查任务 → 满足间隔/每日时间/启动/重试条件 → `StartTask` → 检查启用/多实例上限 → 触发 `TaskStarting`（执行前通知）→ 启动进程 → 更新状态/事件 → 退出时记录统计 → 触发 `TaskSucceeded`/`TaskFailed` → 通知层调用 `NotificationService.Send`。
 3. **通知**：`NotificationService.Send` 校验总开关、级别启用状态与时间段规则 → 生成 `NotificationRecord` 存档 → 若允许显示则触发 `DisplayRequested` → `TrayAppContext.OnNotificationRequested` 在 UI 线程显示气泡、设置级别图标、处理常驻级别、启动闪烁。
-4. **主窗口**：`ShowMain` 显示并激活窗口，同时清除常驻通知；关闭/最小化拦截为隐藏。表格刷新由 `TaskManager.Changed` 驱动（节流/合并）。
+4. **主窗口**：`ShowMain` 显示并激活 WPF 主窗口（`ShowMainWindow`），同时清除常驻通知；关闭/最小化拦截为隐藏到托盘。表格刷新由 `TaskManager.Changed` 转回 UI 线程并配合 1 秒 `DispatcherTimer` 驱动。
 5. **MCP**：`TrayAppContext` 根据设置启动 `McpServer`；HTTP 请求在后台线程解析、按权限调用 `TaskManager`/`LogStore`/`NotificationService`，必要操作经 `Post` 回到 UI 线程。
 
 ---
@@ -408,13 +417,13 @@ docs/FEATURES-AND-AI-GUIDE.md  本文档
 
 ### 阶段 0：立项与骨架
 
-**目标**：搭建可编译运行、单实例、驻留托盘的最小 WinForms 应用。
+**目标**：搭建可编译运行、单实例、驻留托盘的最小 WPF + WPF-UI 应用。
 
 **要点**
-- 创建 `net10.0-windows` WinForms 项目，启用 `Nullable`、`ImplicitUsings`。
-- 设置 `ApplicationHighDpiMode=PerMonitorV2`、`ApplicationHighDpiMode` 清单文件。
-- 实现单实例互斥量与激活事件（`Local\iCmd.SingleInstance` + 命名 EventWaitHandle），第二个实例唤醒第一个后退出。
-- 程序入口不显示主窗口，使用 `ApplicationContext` 派生类管理 `NotifyIcon`。
+- 创建 `net10.0-windows` 项目，启用 `UseWPF=true`、`UseWindowsForms=true`（仅托盘/热键互操作）、`Nullable`、`ImplicitUsings`，引用 `WPF-UI` 4.3.0。
+- 使用 `app.manifest` 声明 `PerMonitorV2` DPI 感知。
+- 实现单实例互斥量与激活事件（`Local\iCmd.SingleInstance` + 命名 EventWaitHandle），第二个实例唤醒第一个后退出；`App` 后台等待事件并 `Dispatcher.Invoke` 显示主窗口。
+- WPF `App` 不显示启动窗口（`ShutdownMode.OnExplicitShutdown`），加载 Light 主题与控件字典后创建 `TrayAppContext` 管理 `NotifyIcon` 与所有窗口。
 - 数据目录解析：优先 `ICMD_DATA_DIR`，否则 `%APPDATA%\iCmd`；启动时创建目录。
 
 **验收**
@@ -459,10 +468,10 @@ docs/FEATURES-AND-AI-GUIDE.md  本文档
 
 **要点**
 - `TrayAppContext`：托盘菜单、气泡、显示主窗口时清除常驻通知、退出前确认运行中任务。
-- 主窗口：`DataGridView`（10 列）、搜索框、筛选下拉、操作按钮行（左对齐、可换行、添加在首位）、空状态、行右键菜单、状态徽标（CellFormatting/CellPainting）。
-- 任务编辑：可滚动表单 + 分组；无头/有头、编码、超时、重试、多实例、通知、执行前通知；快捷键录入框；底部 36 逻辑像素按钮行。
-- 所有尺寸/文字测量使用统一的 `Ui.MeasureTextWidth`（按 `DeviceDpi/96` 换算），避免高 DPI 下控件撑大或截断。
-- 下拉框等高：筛选 ComboBox 使用 `OwnerDrawFixed` 并动态同步 `ItemHeight` 与搜索框一致。
+- 主窗口：`FluentWindow` + WPF `DataGrid`（11 列，星号列与最小宽度）、搜索框、筛选下拉、操作按钮行（左对齐、可换行、添加在首位）、空状态、行右键菜单、状态徽标（DataGrid 模板列）+ `Ui.FitHorizontalScroll`。
+- 任务编辑：可滚动表单 + 卡片分组；无头/有头、编码、超时、重试、多实例、通知、执行前通知；快捷键录入框；底部 36 逻辑像素按钮行。
+- 统一用 WPF 逻辑像素尺寸与 `Ui` 辅助函数布局；顶部/底部按钮使用 `Ui.PrimaryButton` / `Ui.Button` / `Ui.Footer`；搜索框与筛选下拉同为 36 逻辑像素高。
+- 自定义 Fluent 确认/提示对话框（`Dialogs`）代替系统 MessageBox。
 - 主窗口关闭/最小化隐藏到托盘；不弹最小化通知。
 
 **验收**
@@ -478,7 +487,7 @@ docs/FEATURES-AND-AI-GUIDE.md  本文档
 - `NotificationService.Send`：总开关检查 → 级别启用检查 → 时间段判断（支持跨午夜、起止相同=全天）→ 生成记录（保留完整文本）→ 写入历史（裁剪到 200）→ 允许时触发 `DisplayRequested`。
 - 托盘显示：`ShowBalloonTip(6000, title(<=63), message(<=255), icon)`；设置级别图标；常驻级别持久化显示提示文字，打开主窗口或“清除常驻通知”时恢复；非常驻 7 秒定时恢复。
 - 闪烁：`Timer` 约 450ms 切换级别图标与透明空白图标，约 10 次后停止并恢复正确图标；由 `notificationIconBlink` 控制；常驻通知清除时停止闪烁。
-- 历史查看器：级别筛选、ListView 展示、详情区、刷新/清空/关闭；设置页入口显示条数。
+- 历史查看器：级别筛选、WPF `DataGrid` 展示、详情区、刷新/清空/关闭；设置页入口显示条数。
 - 任务侧接入：失败（全局+任务）、成功、执行前通知；执行前通知在进程真正启动前发送，标题含任务名。
 - 托盘图标生成：按级别从应用图标着手工着色/灰度生成，透明空白图标用于闪烁隐藏帧。
 
@@ -543,7 +552,7 @@ docs/FEATURES-AND-AI-GUIDE.md  本文档
 - 先问清需求歧义（如“通知图标闪烁”指系统托盘图标还是主窗口内图标），再动手。
 - 小步修改、每步构建与回归；UI 改动必须截图/布局检查，尤其是高 DPI。
 - 每次修改同步：代码 → 多语言字典 → README → 自动化测试 → 版本号（1.5.x 小版本递增）→ 构建发布部署 → 提交推送 → Release。
-- 保持项目无第三方依赖；新增功能优先复用现有 `Theme`/`Ui`/`Loc`/`DataStore` 模式。
+- 界面基于 WPF-UI 4.3.0；新增功能优先复用现有 `Ui`/`Dialogs`/`Loc`/`DataStore` 模式，托盘与热键互操作保持最小化。
 - 不要破坏既有约束：单实例、托盘常驻、数据目录可重定向、按钮布局与 36px 对话框按钮规范、MCP 权限默认值、通知历史 200 条等。
 
 ---
@@ -552,8 +561,10 @@ docs/FEATURES-AND-AI-GUIDE.md  本文档
 
 | 坑 | 现象 | 对策 |
 | --- | --- | --- |
-| 高 DPI 文本测量 | `TextRenderer.MeasureText` 在 200% 下返回物理像素，直接当逻辑宽度会撑大控件 | 统一封装 `Ui.MeasureTextWidth`，除以 `DeviceDpi / 96f` 并向上取整 |
-| ComboBox 高度 | 不同 DPI 下与 TextBox 高度不一致 | 使用 `DrawMode=OwnerDrawFixed`，按搜索框高度反推 `ItemHeight` 并处理字体/边框 |
+| 高 DPI 缩放 | WinForms 与 WPF 单位/像素换算不一致导致控件被撑大或裁切 | 使用 WPF 设备无关像素与 `PerMonitorV2`；WinForms 互操作（图标/热键）单独封装；截图脚本按 DPI 等比放大渲染验证 |
+| ComboBox 高度/文本 | WPF-UI ComboBox 与 TextBox 高度不一致或选中文本被裁切 | `Ui.Combo` 统一 36 逻辑像素高；时间选择器 `TimeField` 下拉宽至少 72 逻辑像素 |
+| DataGrid 假横向滚动 | WPF DataGrid 星号列在 `Auto` 模式下因约 2–3px 测量误差始终显示滚动条 | `Ui.FitHorizontalScroll` 按列最小宽度总和 +28 判断切换 `Disabled`/`Auto` |
+| WPF 托盘菜单 | `ContextMenu` 直接设置 `IsOpen` 时点击外部不关闭或抢焦点 | 用隐藏 1×1 宿主窗口、激活并 `SetForegroundWindow` 后以 `Placement=MousePoint` 打开 |
 | 托盘图标闪烁 | 直接持续切换图标可能闪烁不自然或退出后异常 | 独立 Timer、透明空白 Icon 作为隐藏帧、结束后根据常驻级别/默认图标恢复；退出/清理时停止并释放 |
 | 常驻通知与闪烁冲突 | 闪烁结束恢复错图标，或清除常驻后仍闪烁 | 清除常驻/打开主窗口以统一恢复逻辑，闪烁结束始终读取当前 `_persistentLevel` 决定图标 |
 | 退出时后台线程崩溃 | MCP/任务回调在窗口释放后访问 UI | 统一 `Post` 检查 `_exiting`/`IsDisposed`，捕获 `ObjectDisposedException`/`InvalidOperationException`；先停 timer、关 MCP、杀任务、隐藏托盘 |
@@ -599,6 +610,7 @@ docs/FEATURES-AND-AI-GUIDE.md  本文档
 | 1.5.0 | 通知到达时托盘图标闪烁及开关（设置 → 通知 → 通知服务 → 通知时闪烁托盘图标） |
 | 1.5.1 | 新增完整功能清单与 AI 复刻开发指南文档，并补充 README 入口 |
 | 1.5.2 | 应用图标改为透明背景的灰白命令行 `>_` 图标 |
+| 1.5.3 | 全部界面改用 WPF + WPF-UI 4.3.0（Fluent Design）重写：主窗口、任务编辑、设置、日志、通知历史、自绘对话框与托盘/行右键菜单，保留全部功能、多语言、高 DPI 与数据兼容 |
 
 > 后续修改在 1.5.x 内递增小版本号。
 
@@ -610,7 +622,7 @@ docs/FEATURES-AND-AI-GUIDE.md  本文档
 你是一名资深 Windows 桌面开发工程师。请在当前仓库中实现/修改以下功能：
 
 【项目背景】
-这是一个 .NET 10 WinForms 托盘后台任务管理器（iCmd），单实例常驻系统托盘，
+这是一个 .NET 10 WPF（WPF-UI 4.3.0 / Fluent Design）托盘后台任务管理器（iCmd），单实例常驻系统托盘，
 支持任务调度、无头/有头进程、多实例、失败重试、全局快捷键、分级通知、
 多语言、内置 HTTP MCP 服务。数据存储在 %APPDATA%\iCmd，支持 ICMD_DATA_DIR 覆盖。
 
@@ -618,9 +630,9 @@ docs/FEATURES-AND-AI-GUIDE.md  本文档
 （在此描述需求。若有歧义，请先向我确认关键行为，例如位置/触发条件/默认值/持久化方式。）
 
 【必须遵守】
-1. 纯 WinForms + .NET 10，不引入第三方依赖；沿用现有 Theme/Ui/Loc/DataStore 模式。
+1. 使用 .NET 10 WPF + WPF-UI 4.3.0；沿用现有 Ui/Dialogs/Loc/DataStore 模式，避免 XAML，保持界面由 C# 构建。
 2. 所有界面文案使用 Loc.T / Loc.F，并同步更新全部语言字典（zh-TW/en/ja/ko/de/fr）。
-3. 所有 UI 在 100%–200% DPI 下完整可见；文本测量使用 Ui.MeasureTextWidth；
+3. 所有 UI 在 100%–200% DPI 下完整可见；
    对话框按钮 36 逻辑像素高、右对齐、保存/确定在前取消在后；主界面操作按钮在表格下方左对齐可换行。
 4. 后台线程不要直接访问 UI 控件；退出时必须停止定时器/释放资源/终止相关进程。
 5. 新设置必须写入 AppSettings，加载时带默认值并持久化；通知相关遵守现有级别/时间段/常驻规则。

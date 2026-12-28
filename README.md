@@ -1,11 +1,12 @@
 # iCmd
 
-iCmd 是一个原生 Windows 11 托盘后台任务管理器：常驻右下角通知区域，不占用任务栏；用于管理本机的后台命令、脚本和长时间运行的程序。
+iCmd 是一个原生 Windows 11 托盘后台任务管理器：常驻右下角通知区域，不占用任务栏；用于管理本机的后台命令、脚本和长时间运行的程序。界面基于 WPF 与 WPF-UI（Fluent Design）重新设计。
 
 > 完整功能清单与面向 AI 的同类项目开发指南见：[docs/FEATURES-AND-AI-GUIDE.md](docs/FEATURES-AND-AI-GUIDE.md)。
 
 ## 功能
 
+- **Fluent 界面**：主窗口、任务编辑、设置、日志、通知历史、确认/提示对话框和托盘右键菜单均使用 WPF + WPF-UI（Fluent Design）重写，支持高 DPI、亮色主题与 8 种界面语言。
 - **托盘运行**：启动后只在通知区域显示图标，双击打开任务列表。
 - **任务计划**：手动运行、固定间隔（秒/分/时）、每天定时。
 - **无头 / 有头模式**：
@@ -153,9 +154,9 @@ dotnet run --project iCmd.csproj
 publish.cmd
 ```
 
-生成框架依赖单文件：`publish\iCmd.exe`（约 330 KB，需要目标机器安装 **.NET 10 Desktop Runtime (x64)**）。
+生成框架依赖单文件：`publish\iCmd.exe`（需要目标机器安装 **.NET 10 Desktop Runtime (x64)**，WPF 桌面运行时已包含在内）。
 
-> WinForms 不支持 Native AOT / 裁剪，因此无法做到既不带 .NET 运行时、又完全独立运行。
+> WPF 不支持 Native AOT / 裁剪，因此无法做到既不带 .NET 运行时、又完全独立运行；目标机器需安装 .NET 10 Desktop Runtime (x64)。
 
 ## 数据目录
 
