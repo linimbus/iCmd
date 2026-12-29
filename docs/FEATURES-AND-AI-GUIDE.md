@@ -1,6 +1,6 @@
 # iCmd 功能全景与 AI 复刻开发指南
 
-> 适用版本：iCmd v1.5.3（.NET 10 / WPF + WPF-UI 4.3.0 / Windows 11 x64）
+> 适用版本：iCmd v1.5.4（.NET 10 / WPF + WPF-UI 4.3.0 / Windows 11 x64）
 >
 > 本文档面向两类读者：
 > 1. 想了解 iCmd 现在到底有哪些功能的人；
@@ -279,7 +279,7 @@
 - 运行：`dotnet run --project iCmd.csproj`。
 - 发布：`publish.cmd` 生成框架依赖单文件 `publish\iCmd.exe` 和 `iCmd-win-x64.zip`（zip 内仅含 `iCmd.exe` + `README.md`）。
 - 版本号同时体现在 `iCmd.csproj`（`Version` / `FileVersion`）、窗口标题/关于对话框（`AppInfo.Version`）和 MCP `initialize` 的 `serverInfo.version`。
-- 仓库发布规范：小功能/修复按小版本递进，如 `1.5.0 → 1.5.1 → 1.5.2 → 1.5.3`，不再升级到 1.6/2.0（除非明确要求）。
+- 仓库发布规范：小功能/修复按小版本递进，如 `1.5.0 → 1.5.1 → 1.5.2 → 1.5.3 → 1.5.4`，不再升级到 1.6/2.0（除非明确要求）。
 - 发布流程（PowerShell）：构建 → `publish.cmd` → 停止旧进程并复制/替换已安装 `iCmd.exe` → 启动验证 `Version=` → 校验 MCP `initialize` 返回版本 → Git 提交/推送 → `gh release create/upload`。
 
 ---
@@ -611,6 +611,7 @@ docs/FEATURES-AND-AI-GUIDE.md  本文档
 | 1.5.1 | 新增完整功能清单与 AI 复刻开发指南文档，并补充 README 入口 |
 | 1.5.2 | 应用图标改为透明背景的灰白命令行 `>_` 图标 |
 | 1.5.3 | 全部界面改用 WPF + WPF-UI 4.3.0（Fluent Design）重写：主窗口、任务编辑、设置、日志、通知历史、自绘对话框与托盘/行右键菜单，保留全部功能、多语言、高 DPI 与数据兼容 |
+| 1.5.4 | 应用图标颜色与线宽校准：改为参考图标的实心灰蓝色 `#B9C1CC`，线宽比例提升至约 17.2% 画布，保持原 `>_` 透明背景造型 |
 
 > 后续修改在 1.5.x 内递增小版本号。
 
