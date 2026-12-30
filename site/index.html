@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101522">
   <meta name="description" content="iCmd is a lightweight Windows system-tray task manager for background commands, scripts, schedules, and AI integrations.">
+  <link rel="icon" href="app.ico" type="image/x-icon">
   <title>iCmd — Windows 后台任务管理器</title>
   <style>
     :root {
@@ -25,7 +26,7 @@
     .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
     header { display: flex; justify-content: space-between; align-items: center; padding: 24px 0; }
     .brand { display: inline-flex; gap: 12px; align-items: center; color: #fff; text-decoration: none; font-weight: 750; font-size: 20px; letter-spacing: -.03em; }
-    .brand-mark { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid #665baf; border-radius: 12px; color: #c9c1ff; background: linear-gradient(145deg, #393264, #1d2336); font-size: 18px; }
+    .brand-mark { width: 38px; height: 38px; border: 1px solid #665baf; border-radius: 12px; background: #23233a; object-fit: contain; }
     .language { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: #151b29; }
     .language button { border: 0; border-radius: 999px; padding: 8px 13px; color: var(--muted); background: transparent; font: inherit; cursor: pointer; }
     .language button[aria-pressed="true"] { color: #fff; background: #34304f; }
@@ -43,6 +44,7 @@
     .visual::before { width: 245px; height: 245px; }
     .visual::after { width: 325px; height: 325px; }
     .visual-mark { z-index: 1; display: grid; width: 118px; height: 118px; place-items: center; border: 1px solid #c5bdff80; border-radius: 34px; color: #e0dcff; background: linear-gradient(145deg, #5c5296, #292b44); box-shadow: 0 22px 70px #080a1680; font-size: 52px; font-weight: 800; }
+    .visual-icon { width: 100%; height: 100%; padding: 8px; object-fit: contain; }
     section { padding: 58px 0; }
     .section-heading { max-width: 650px; margin-bottom: 30px; }
     h2 { margin: 0 0 12px; font-size: clamp(28px, 4vw, 38px); letter-spacing: -.04em; }
@@ -82,7 +84,7 @@
 <body>
   <header class="wrap">
     <a class="brand" href="#" aria-label="iCmd home">
-      <span class="brand-mark" aria-hidden="true">⌘</span>
+      <img class="brand-mark" src="app.ico" alt="">
       <span>iCmd</span>
     </a>
     <div class="language" role="group" aria-label="Language">
@@ -110,7 +112,7 @@
         </div>
         <p class="requirements" data-zh="适用于 Windows 11 · x64 · 需要 .NET 10 Desktop Runtime" data-en="For Windows 11 · x64 · Requires the .NET 10 Desktop Runtime">适用于 Windows 11 · x64 · 需要 .NET 10 Desktop Runtime</p>
       </div>
-      <div class="visual" aria-hidden="true"><div class="visual-mark">iC</div></div>
+      <div class="visual" aria-hidden="true"><div class="visual-mark"><img class="visual-icon" src="app.ico" alt=""></div></div>
     </section>
 
     <section class="wrap" aria-labelledby="features-title">
