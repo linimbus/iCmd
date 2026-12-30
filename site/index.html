@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101522">
+  <meta name="theme-color" content="#f8f7ff">
   <meta name="description" content="iCmd is a lightweight Windows system-tray task manager for background commands, scripts, schedules, and AI integrations.">
   <link rel="icon" href="app.ico" type="image/x-icon">
   <title>iCmd — Windows 后台任务管理器</title>
   <style>
     :root {
-      color-scheme: dark;
+      color-scheme: light;
       font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
-      background: #101522;
-      color: #f3f5fb;
+      background: #f8f7ff;
+      color: #25213f;
       font-synthesis: none;
       text-rendering: optimizeLegibility;
-      --muted: #a7b0c4;
-      --line: #2b3447;
+      --muted: #64617d;
+      --line: #e5e2f1;
     }
 
     * { box-sizing: border-box; }
@@ -25,43 +25,43 @@
     a { color: inherit; }
     .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
     header { display: flex; justify-content: space-between; align-items: center; padding: 24px 0; }
-    .brand { display: inline-flex; gap: 12px; align-items: center; color: #fff; text-decoration: none; font-weight: 750; font-size: 20px; letter-spacing: -.03em; }
-    .brand-mark { width: 38px; height: 38px; border: 1px solid #665baf; border-radius: 12px; background: #23233a; object-fit: contain; }
-    .language { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: #151b29; }
+    .brand { display: inline-flex; gap: 12px; align-items: center; color: #25213f; text-decoration: none; font-weight: 750; font-size: 20px; letter-spacing: -.03em; }
+    .brand-mark { width: 38px; height: 38px; border: 1px solid #ded7ff; border-radius: 12px; background: #eeeaff; object-fit: contain; }
+    .language { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: #fff; box-shadow: 0 4px 16px #392d7410; }
     .language button { border: 0; border-radius: 999px; padding: 8px 13px; color: var(--muted); background: transparent; font: inherit; cursor: pointer; }
-    .language button[aria-pressed="true"] { color: #fff; background: #34304f; }
+    .language button[aria-pressed="true"] { color: #6848e8; background: #eeeaff; }
     .hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 64px; align-items: center; padding: 76px 0 94px; }
-    .eyebrow { color: #beb5ff; font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    .eyebrow { color: #7657ee; font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
     h1 { max-width: 690px; margin: 18px 0; font-size: clamp(42px, 6vw, 68px); line-height: 1.08; letter-spacing: -.055em; }
     .hero p { max-width: 630px; margin: 0; color: var(--muted); font-size: 18px; line-height: 1.75; }
     .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
     .button { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; padding: 0 19px; border: 1px solid var(--line); border-radius: 12px; text-decoration: none; font-weight: 700; transition: transform .18s ease, border-color .18s ease; }
-    .button:hover { transform: translateY(-2px); border-color: #7770a9; }
-    .button.primary { border-color: #a69aff; color: #18152c; background: #b6adff; }
+    .button:hover { transform: translateY(-2px); border-color: #a991ff; }
+    .button.primary { border-color: transparent; color: #fff; background: linear-gradient(110deg, #7055f5, #a447df); box-shadow: 0 9px 24px #7958ec35; }
     .requirements { margin-top: 14px !important; font-size: 13px !important; }
-    .visual { position: relative; min-height: 285px; display: grid; place-items: center; overflow: hidden; border: 1px solid #343953; border-radius: 28px; background: radial-gradient(ellipse at 50% 45%, #39345f 0, #23283b 42%, #171e2e 75%); }
-    .visual::before, .visual::after { position: absolute; content: ""; border: 1px solid #8e84dc30; border-radius: 50%; }
+    .visual { position: relative; min-height: 285px; display: grid; place-items: center; overflow: hidden; border: 1px solid #e8ddff; border-radius: 28px; background: radial-gradient(ellipse at 18% 25%, #ff8fc2 0, transparent 42%), radial-gradient(ellipse at 82% 78%, #53d9e8 0, transparent 39%), linear-gradient(135deg, #8b72ff, #6655e8 58%, #765de9); box-shadow: 0 24px 60px #7157e826; }
+    .visual::before, .visual::after { position: absolute; content: ""; border: 1px solid #ffffff55; border-radius: 50%; }
     .visual::before { width: 245px; height: 245px; }
     .visual::after { width: 325px; height: 325px; }
-    .visual-mark { z-index: 1; display: grid; width: 118px; height: 118px; place-items: center; border: 1px solid #c5bdff80; border-radius: 34px; color: #e0dcff; background: linear-gradient(145deg, #5c5296, #292b44); box-shadow: 0 22px 70px #080a1680; font-size: 52px; font-weight: 800; }
+    .visual-mark { z-index: 1; display: grid; width: 118px; height: 118px; place-items: center; border: 1px solid #ffffffaa; border-radius: 34px; background: #ffffffd9; box-shadow: 0 22px 70px #39227a38; font-size: 52px; font-weight: 800; }
     .visual-icon { width: 100%; height: 100%; padding: 8px; object-fit: contain; }
     section { padding: 58px 0; }
     .section-heading { max-width: 650px; margin-bottom: 30px; }
     h2 { margin: 0 0 12px; font-size: clamp(28px, 4vw, 38px); letter-spacing: -.04em; }
     .section-heading p, .card p, .download-note { color: var(--muted); line-height: 1.7; }
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-    .card { min-height: 190px; padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(145deg, #1b2334, #151b29); }
-    .icon { display: grid; width: 40px; height: 40px; margin-bottom: 18px; place-items: center; border-radius: 12px; color: #d3ccff; background: #38335c; font-size: 18px; }
+    .card { min-height: 190px; padding: 24px; border: 1px solid #e9e6f4; border-radius: 18px; background: #fff; box-shadow: 0 8px 24px #35245e08; }
+    .icon { display: grid; width: 40px; height: 40px; margin-bottom: 18px; place-items: center; border-radius: 12px; color: #704fe7; background: linear-gradient(145deg, #f0ebff, #e1faff); font-size: 18px; }
     h3 { margin: 0 0 8px; font-size: 17px; }
     .card p { margin: 0; font-size: 14px; }
-    .download { padding: 44px; border: 1px solid #49436f; border-radius: 24px; background: radial-gradient(ellipse at 100% 0, #343054, #1b2030 55%); }
+    .download { padding: 44px; border: 1px solid #e6dcff; border-radius: 24px; background: radial-gradient(ellipse at 100% 0, #f1e8ff, transparent 58%), linear-gradient(110deg, #fff, #f5f2ff 70%, #effcff); box-shadow: 0 14px 40px #5641a40c; }
     .download-content { display: flex; align-items: center; justify-content: space-between; gap: 30px; }
     .download h2 { margin-bottom: 8px; }
     .download-note { margin: 0; font-size: 14px; }
     footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px; padding: 34px 0 44px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
     footer nav { display: flex; gap: 20px; }
-    footer a { color: #d5d9e5; text-decoration: none; }
-    footer a:hover { color: #fff; }
+    footer a { color: #514d69; text-decoration: none; }
+    footer a:hover { color: #704fe7; }
     @media (max-width: 760px) {
       .hero { grid-template-columns: 1fr; gap: 36px; padding: 52px 0 64px; }
       .visual { min-height: 230px; }
