@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101522">
+  <meta name="description" content="iCmd is a lightweight Windows system-tray task manager for background commands, scripts, schedules, and AI integrations.">
+  <title>iCmd — Windows 后台任务管理器</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: #101522;
+      color: #f3f5fb;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --muted: #a7b0c4;
+      --line: #2b3447;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; min-width: 320px; }
+    a { color: inherit; }
+    .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 24px 0; }
+    .brand { display: inline-flex; gap: 12px; align-items: center; color: #fff; text-decoration: none; font-weight: 750; font-size: 20px; letter-spacing: -.03em; }
+    .brand-mark { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid #665baf; border-radius: 12px; color: #c9c1ff; background: linear-gradient(145deg, #393264, #1d2336); font-size: 18px; }
+    .language { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: #151b29; }
+    .language button { border: 0; border-radius: 999px; padding: 8px 13px; color: var(--muted); background: transparent; font: inherit; cursor: pointer; }
+    .language button[aria-pressed="true"] { color: #fff; background: #34304f; }
+    .hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 64px; align-items: center; padding: 76px 0 94px; }
+    .eyebrow { color: #beb5ff; font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { max-width: 690px; margin: 18px 0; font-size: clamp(42px, 6vw, 68px); line-height: 1.08; letter-spacing: -.055em; }
+    .hero p { max-width: 630px; margin: 0; color: var(--muted); font-size: 18px; line-height: 1.75; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+    .button { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; padding: 0 19px; border: 1px solid var(--line); border-radius: 12px; text-decoration: none; font-weight: 700; transition: transform .18s ease, border-color .18s ease; }
+    .button:hover { transform: translateY(-2px); border-color: #7770a9; }
+    .button.primary { border-color: #a69aff; color: #18152c; background: #b6adff; }
+    .requirements { margin-top: 14px !important; font-size: 13px !important; }
+    .visual { position: relative; min-height: 285px; display: grid; place-items: center; overflow: hidden; border: 1px solid #343953; border-radius: 28px; background: radial-gradient(ellipse at 50% 45%, #39345f 0, #23283b 42%, #171e2e 75%); }
+    .visual::before, .visual::after { position: absolute; content: ""; border: 1px solid #8e84dc30; border-radius: 50%; }
+    .visual::before { width: 245px; height: 245px; }
+    .visual::after { width: 325px; height: 325px; }
+    .visual-mark { z-index: 1; display: grid; width: 118px; height: 118px; place-items: center; border: 1px solid #c5bdff80; border-radius: 34px; color: #e0dcff; background: linear-gradient(145deg, #5c5296, #292b44); box-shadow: 0 22px 70px #080a1680; font-size: 52px; font-weight: 800; }
+    section { padding: 58px 0; }
+    .section-heading { max-width: 650px; margin-bottom: 30px; }
+    h2 { margin: 0 0 12px; font-size: clamp(28px, 4vw, 38px); letter-spacing: -.04em; }
+    .section-heading p, .card p, .download-note { color: var(--muted); line-height: 1.7; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .card { min-height: 190px; padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(145deg, #1b2334, #151b29); }
+    .icon { display: grid; width: 40px; height: 40px; margin-bottom: 18px; place-items: center; border-radius: 12px; color: #d3ccff; background: #38335c; font-size: 18px; }
+    h3 { margin: 0 0 8px; font-size: 17px; }
+    .card p { margin: 0; font-size: 14px; }
+    .download { padding: 44px; border: 1px solid #49436f; border-radius: 24px; background: radial-gradient(ellipse at 100% 0, #343054, #1b2030 55%); }
+    .download-content { display: flex; align-items: center; justify-content: space-between; gap: 30px; }
+    .download h2 { margin-bottom: 8px; }
+    .download-note { margin: 0; font-size: 14px; }
+    footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px; padding: 34px 0 44px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    footer nav { display: flex; gap: 20px; }
+    footer a { color: #d5d9e5; text-decoration: none; }
+    footer a:hover { color: #fff; }
+    @media (max-width: 760px) {
+      .hero { grid-template-columns: 1fr; gap: 36px; padding: 52px 0 64px; }
+      .visual { min-height: 230px; }
+      .grid { grid-template-columns: repeat(2, 1fr); }
+      .download { padding: 30px 24px; }
+      .download-content { align-items: flex-start; flex-direction: column; }
+    }
+    @media (max-width: 500px) {
+      .wrap { width: min(100% - 28px, 1120px); }
+      .grid { grid-template-columns: 1fr; }
+      .card { min-height: auto; }
+      header { padding: 18px 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="wrap">
+    <a class="brand" href="#" aria-label="iCmd home">
+      <span class="brand-mark" aria-hidden="true">⌘</span>
+      <span>iCmd</span>
+    </a>
+    <div class="language" role="group" aria-label="Language">
+      <button type="button" data-language="zh" aria-pressed="true">中文</button>
+      <button type="button" data-language="en" aria-pressed="false">English</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="wrap hero" aria-labelledby="hero-title">
+      <div>
+        <div class="eyebrow" data-zh="Windows 托盘后台任务管理器" data-en="Windows system-tray task manager">Windows 托盘后台任务管理器</div>
+        <h1 id="hero-title" data-zh="让后台任务，井然有序。" data-en="Keep background work in order.">让后台任务，井然有序。</h1>
+        <p data-zh="iCmd 是一款轻量的 Windows 桌面工具，用于管理命令、脚本和长时间运行的程序。它安静地驻留在系统托盘，让定时执行、运行状态和 AI 助手集成一目了然。"
+           data-en="iCmd is a lightweight Windows desktop app for managing commands, scripts, and long-running programs. It stays quietly in the system tray and brings schedules, run status, and AI assistant integrations together.">
+          iCmd 是一款轻量的 Windows 桌面工具，用于管理命令、脚本和长时间运行的程序。它安静地驻留在系统托盘，让定时执行、运行状态和 AI 助手集成一目了然。
+        </p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/linimbus/iCmd/releases/latest/download/iCmd-win-x64.zip">
+            <span data-zh="下载 Windows 版" data-en="Download for Windows">下载 Windows 版</span>&nbsp;↓
+          </a>
+          <a class="button" href="https://github.com/linimbus/iCmd/releases">
+            <span data-zh="所有下载" data-en="All releases">所有下载</span>
+          </a>
+        </div>
+        <p class="requirements" data-zh="适用于 Windows 11 · x64 · 需要 .NET 10 Desktop Runtime" data-en="For Windows 11 · x64 · Requires the .NET 10 Desktop Runtime">适用于 Windows 11 · x64 · 需要 .NET 10 Desktop Runtime</p>
+      </div>
+      <div class="visual" aria-hidden="true"><div class="visual-mark">iC</div></div>
+    </section>
+
+    <section class="wrap" aria-labelledby="features-title">
+      <div class="section-heading">
+        <h2 id="features-title" data-zh="专注于可靠运行" data-en="Built for reliable background work">专注于可靠运行</h2>
+        <p data-zh="从简单命令到持续运行的工作流，iCmd 提供管理本机任务所需的工具。"
+           data-en="From simple commands to always-on workflows, iCmd gives you the tools to manage local tasks.">
+          从简单命令到持续运行的工作流，iCmd 提供管理本机任务所需的工具。
+        </p>
+      </div>
+      <div class="grid">
+        <article class="card">
+          <span class="icon" aria-hidden="true">▣</span>
+          <h3 data-zh="安静的托盘运行" data-en="Quiet system-tray app">安静的托盘运行</h3>
+          <p data-zh="无需占用任务栏。打开任务列表查看运行状态，并从托盘快速访问常用操作。"
+             data-en="Keep your taskbar clear. Check task status in the task list and reach common actions from the tray.">无需占用任务栏。打开任务列表查看运行状态，并从托盘快速访问常用操作。</p>
+        </article>
+        <article class="card">
+          <span class="icon" aria-hidden="true">◷</span>
+          <h3 data-zh="灵活的任务计划" data-en="Flexible scheduling">灵活的任务计划</h3>
+          <p data-zh="手动、固定间隔、每日定时或开机启动；也可为任务绑定全局快捷键。"
+             data-en="Run tasks manually, on an interval, daily, or at startup—and trigger them with global hotkeys.">手动、固定间隔、每日定时或开机启动；也可为任务绑定全局快捷键。</p>
+        </article>
+        <article class="card">
+          <span class="icon" aria-hidden="true">↗</span>
+          <h3 data-zh="多实例与自动重试" data-en="Instances and retries">多实例与自动重试</h3>
+          <p data-zh="按需同时运行多个进程，为失败任务设置自动重试间隔，减少人工干预。"
+             data-en="Run multiple processes when needed and retry failed tasks automatically with a configurable interval.">按需同时运行多个进程，为失败任务设置自动重试间隔，减少人工干预。</p>
+        </article>
+        <article class="card">
+          <span class="icon" aria-hidden="true">≋</span>
+          <h3 data-zh="输出日志与通知" data-en="Logs and notifications">输出日志与通知</h3>
+          <p data-zh="查看无头任务的输出日志，按任务接收执行前、成功或失败通知。"
+             data-en="Capture output from headless tasks and get per-task notifications before runs, on success, or on failure.">查看无头任务的输出日志，按任务接收执行前、成功或失败通知。</p>
+        </article>
+        <article class="card">
+          <span class="icon" aria-hidden="true">✳</span>
+          <h3 data-zh="连接 AI 客户端" data-en="Connect AI clients">连接 AI 客户端</h3>
+          <p data-zh="内置 HTTP MCP 服务，让兼容的 AI 客户端在授权后查询任务、读取日志或执行管理操作。"
+             data-en="The built-in HTTP MCP server lets compatible AI clients query tasks, read logs, or manage tasks when authorized.">内置 HTTP MCP 服务，让兼容的 AI 客户端在授权后查询任务、读取日志或执行管理操作。</p>
+        </article>
+        <article class="card">
+          <span class="icon" aria-hidden="true">文</span>
+          <h3 data-zh="熟悉的多语言界面" data-en="A localized interface">熟悉的多语言界面</h3>
+          <p data-zh="Fluent 风格的 Windows 界面，支持简体中文、繁體中文、English、日本語、한국어、Deutsch 和 Français。"
+             data-en="A Fluent-style Windows interface with Simplified and Traditional Chinese, English, Japanese, Korean, German, and French.">Fluent 风格的 Windows 界面，支持简体中文、繁體中文、English、日本語、한국어、Deutsch 和 Français。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap" aria-labelledby="download-title">
+      <div class="download">
+        <div class="download-content">
+          <div>
+            <h2 id="download-title" data-zh="开始使用 iCmd" data-en="Get started with iCmd">开始使用 iCmd</h2>
+            <p class="download-note" data-zh="下载压缩包，解压后运行 iCmd.exe。请确保系统已安装 .NET 10 Desktop Runtime (x64)。"
+               data-en="Download the archive, extract it, and run iCmd.exe. Make sure the .NET 10 Desktop Runtime (x64) is installed.">
+              下载压缩包，解压后运行 iCmd.exe。请确保系统已安装 .NET 10 Desktop Runtime (x64)。
+            </p>
+          </div>
+          <a class="button primary" href="https://github.com/linimbus/iCmd/releases/latest/download/iCmd-win-x64.zip">
+            <span data-zh="下载最新版本" data-en="Download latest">下载最新版本</span>&nbsp;↓
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <span data-zh="© iCmd · 开源 Windows 桌面应用" data-en="© iCmd · Open-source Windows desktop app">© iCmd · 开源 Windows 桌面应用</span>
+    <nav aria-label="Project links">
+      <a href="https://github.com/linimbus/iCmd">GitHub</a>
+      <a href="https://github.com/linimbus/iCmd#readme" data-zh="使用说明" data-en="Documentation">使用说明</a>
+      <a href="https://github.com/linimbus/iCmd/issues" data-zh="问题反馈" data-en="Feedback">问题反馈</a>
+    </nav>
+  </footer>
+
+  <script>
+    const languageButtons = document.querySelectorAll("[data-language]");
+    const translatableElements = document.querySelectorAll("[data-zh][data-en]");
+
+    function setLanguage(language) {
+      document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
+      document.title = language === "zh" ? "iCmd — Windows 后台任务管理器" : "iCmd — Windows Task Manager";
+      translatableElements.forEach((element) => {
+        element.textContent = element.dataset[language];
+      });
+      languageButtons.forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.language === language));
+      });
+    }
+
+    languageButtons.forEach((button) => {
+      button.addEventListener("click", () => setLanguage(button.dataset.language));
+    });
+
+  </script>
+</body>
+</html>
