@@ -269,7 +269,7 @@ public sealed class MainWindow : FluentWindow
             SelectionUnit = DataGridSelectionUnit.FullRow,
             HeadersVisibility = DataGridHeadersVisibility.Column,
             GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
-            HorizontalGridLinesBrush = new SolidColorBrush(Color.FromRgb(0xEE, 0xEE, 0xF0)),
+            HorizontalGridLinesBrush = Ui.GridLine,
             RowHeaderWidth = 0,
             RowHeight = 44,
             ColumnHeaderHeight = 40,

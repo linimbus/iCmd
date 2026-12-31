@@ -31,6 +31,8 @@ public sealed class App : Application
 
         var settings = DataStore.LoadSettings();
         Loc.SetLanguage(settings.Language);
+        ThemeManager.Apply(settings.Theme);
+        ThemeManager.StartWatcher(Dispatcher);
         _context = new TrayAppContext(_activateEvent, settings);
     }
 

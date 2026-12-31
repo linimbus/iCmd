@@ -29,6 +29,7 @@ public sealed class SettingsWindow : FluentWindow
     private readonly NotificationService? _notifications;
 
     private ComboBox _languageCombo = null!;
+    private ComboBox _themeCombo = null!;
     private CheckBox _startupCheck = null!;
     private CheckBox _notifyCheck = null!;
     private CheckBox _startupHintCheck = null!;
@@ -119,6 +120,13 @@ public sealed class SettingsWindow : FluentWindow
             _languageCombo.Items.Add(new LanguageChoice(option.Code, label));
         }
 
+        _themeCombo = Ui.Combo(new[]
+        {
+            Loc.T("跟随系统"),
+            Loc.T("浅色"),
+            Loc.T("深色")
+        });
+
         _startupCheck = Ui.CheckBox(Loc.T("开机自启动"));
         _notifyCheck = Ui.CheckBox(Loc.T("任务失败时通知（全局）"));
         _startupHintCheck = Ui.CheckBox(Loc.T("显示启动提示"));
@@ -126,6 +134,8 @@ public sealed class SettingsWindow : FluentWindow
         var form = new FormGrid();
         form.Row(Loc.T("界面语言"), _languageCombo);
         form.Wide(Ui.Hint(Loc.T("保存设置后界面会立即更新；选择“跟随系统”时使用 Windows 显示语言。")));
+        form.Row(Loc.T("界面主题"), _themeCombo);
+        form.Wide(Ui.Hint(Loc.T("保存设置后主题会立即生效；选择“跟随系统”时自动匹配 Windows 的深浅色模式。")));
         form.Wide(_startupCheck);
         form.Wide(_notifyCheck);
         form.Wide(_startupHintCheck);
@@ -408,6 +418,13 @@ public sealed class SettingsWindow : FluentWindow
 
         if (_languageCombo.SelectedIndex < 0) _languageCombo.SelectedIndex = 0;
 
+        _themeCombo.SelectedIndex = _settings.Theme switch
+        {
+            ThemeManager.LightTheme => 1,
+            ThemeManager.DarkTheme => 2,
+            _ => 0
+        };
+
         _startupCheck.IsChecked = StartupManager.IsEnabled();
         _notifyCheck.IsChecked = _settings.NotifyOnFailure;
         _startupHintCheck.IsChecked = _settings.ShowStartupHint;
@@ -573,6 +590,15 @@ public sealed class SettingsWindow : FluentWindow
 
         if (_languageCombo.SelectedItem is LanguageChoice language)
             _settings.Language = language.Code;
+
+        _settings.Theme = _themeCombo.SelectedIndex switch
+        {
+            1 => ThemeManager.LightTheme,
+            2 => ThemeManager.DarkTheme,
+            _ => ThemeManager.SystemTheme
+        };
+        // 立即应用主题；ThemeManager.Applied 事件会让托盘上下文重建已打开的窗口。
+        ThemeManager.Apply(_settings.Theme);
 
         _settings.NotifyOnFailure = _notifyCheck.IsChecked == true;
         _settings.ShowStartupHint = _startupHintCheck.IsChecked == true;

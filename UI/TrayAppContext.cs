@@ -12,14 +12,23 @@ using iCmd.Core;
 using Wpf.Ui.Controls;
 using Application = System.Windows.Application;
 using ContextMenu = System.Windows.Controls.ContextMenu;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using Hyperlink = System.Windows.Documents.Hyperlink;
+using Key = System.Windows.Input.Key;
 using MenuItem = System.Windows.Controls.MenuItem;
+using Orientation = System.Windows.Controls.Orientation;
+using Run = System.Windows.Documents.Run;
 using Separator = System.Windows.Controls.Separator;
+using TextBlock = System.Windows.Controls.TextBlock;
 
 namespace iCmd.UI;
 
 /// <summary>托盘应用上下文：托管托盘图标、通知、全局快捷键、MCP 服务与所有 WPF 窗口。</summary>
 public sealed class TrayAppContext : IDisposable
 {
+    /// <summary>项目官网地址。</summary>
+    private const string WebsiteUrl = "https://linimbus.github.io/iCmd";
+
     private readonly TaskManager _manager;
     private readonly NotifyIcon _tray;
     private readonly Dispatcher _ui;
@@ -55,6 +64,8 @@ public sealed class TrayAppContext : IDisposable
 
         _notifications = new NotificationService(_settings);
         _notifications.DisplayRequested += OnNotificationRequested;
+
+        ThemeManager.Applied += OnThemeApplied;
 
         _manager = new TaskManager();
         _manager.TaskFailed += OnTaskFailed;
@@ -403,6 +414,21 @@ public sealed class TrayAppContext : IDisposable
         if (string.Equals(target, Loc.CurrentCode, StringComparison.OrdinalIgnoreCase)) return;
 
         Loc.SetLanguage(_settings.Language);
+        RebuildUi();
+    }
+
+    /// <summary>
+    /// 主题切换（设置保存或系统深浅色变化）后重建托盘菜单与主窗口，
+    /// 使以静态画刷构建的界面立即采用新主题配色。
+    /// </summary>
+    private void OnThemeApplied()
+    {
+        Post(RebuildUi);
+    }
+
+    private void RebuildUi()
+    {
+        if (_exiting || _cleaned) return;
 
         var wasVisible = _main.IsVisible;
         _main.ReallyClose = true;
@@ -457,13 +483,118 @@ public sealed class TrayAppContext : IDisposable
 
     private void ShowAbout()
     {
-        var text =
-            $"iCmd {AppInfo.Version}\n\n" +
-            Loc.T("轻量、无任务栏的 Windows 后台命令与计划任务管理器。") + "\n\n" +
-            Loc.F("数据目录：{0}", DataStore.Root) + "\n\n" +
-            Loc.T("双击托盘图标可打开任务列表。");
+        var title = Loc.T("关于 iCmd");
+        var win = new FluentWindow();
+        Ui.InitWindow(win, title, 460, double.NaN, resizable: false);
+        win.SizeToContent = SizeToContent.Height;
+        win.Width = 460;
 
-        Dialogs.Alert(OwnerWindow, Loc.T("关于 iCmd"), text, Loc.T("确定"));
+        var body = Ui.CreateShell(win, title, showMinimize: false, showMaximize: false);
+
+        var panel = new StackPanel { Margin = new Thickness(24, 6, 24, 20) };
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"iCmd {AppInfo.Version}",
+            FontSize = 18,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Ui.TextPrimary
+        });
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = Loc.T("常驻系统托盘的 Windows 后台命令与计划任务管理器。"),
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 14,
+            LineHeight = 22,
+            Margin = new Thickness(0, 8, 0, 10),
+            Foreground = Ui.TextPrimary
+        });
+
+        foreach (var feature in new[]
+        {
+            Loc.T("手动运行、固定间隔与每天定时执行"),
+            Loc.T("任务可绑定全局快捷键"),
+            Loc.T("支持多实例与失败自动重试"),
+            Loc.T("无头模式可记录输出日志"),
+            Loc.T("内置 MCP 服务，可让 AI 客户端查询与控制任务")
+        })
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = "·  " + feature,
+                FontSize = 13,
+                LineHeight = 20,
+                Foreground = Ui.TextSecondary
+            });
+        }
+
+        var link = new Hyperlink(new Run(WebsiteUrl)) { Foreground = Ui.Accent };
+        link.Click += (_, _) => OpenWebsite(win);
+        var linkText = new TextBlock { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        linkText.Inlines.Add(link);
+
+        var siteRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 14, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        siteRow.Children.Add(new TextBlock
+        {
+            Text = Loc.T("官网"),
+            FontSize = 13,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = Ui.TextSecondary,
+            Margin = new Thickness(0, 0, 6, 0)
+        });
+        siteRow.Children.Add(linkText);
+        panel.Children.Add(siteRow);
+
+        var footer = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 22, 0, 0)
+        };
+        var websiteButton = Ui.Button(Loc.T("打开官网"), SymbolRegular.Globe24, ControlAppearance.Secondary, 36, 110);
+        websiteButton.Margin = new Thickness(0, 0, 16, 0);
+        websiteButton.Click += (_, _) => OpenWebsite(win);
+        var ok = Ui.PrimaryButton(Loc.T("确定"), SymbolRegular.Checkmark24, 36, 96);
+        ok.IsDefault = true;
+        ok.Click += (_, _) => win.Close();
+        footer.Children.Add(websiteButton);
+        footer.Children.Add(ok);
+        panel.Children.Add(footer);
+
+        body.Children.Add(panel);
+
+        win.Loaded += (_, _) => ok.Focus();
+        win.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            win.Close();
+        };
+
+        Ui.ShowModal(win, OwnerWindow);
+    }
+
+    /// <summary>用系统默认浏览器打开官网；失败时提示原因。</summary>
+    private void OpenWebsite(Window owner)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = WebsiteUrl,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            Dialogs.Alert(owner, Loc.T("关于 iCmd"), Loc.T("无法打开链接：\n") + ex.Message, Loc.T("确定"));
+        }
     }
 
     private void ExitApp()
@@ -786,6 +917,9 @@ public sealed class TrayAppContext : IDisposable
         if (_cleaned) return;
         _cleaned = true;
         _exiting = true;
+
+        ThemeManager.Applied -= OnThemeApplied;
+        ThemeManager.StopWatcher();
 
         try { _statusTimer.Stop(); } catch { }
         try { _notificationIconTimer.Stop(); } catch { }

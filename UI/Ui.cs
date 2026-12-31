@@ -29,6 +29,14 @@ internal static class Ui
     private static readonly Brush StoppedBackgroundFallback = Frozen(0xF0, 0xF0, 0xF2);
     private static readonly Brush StoppedForegroundFallback = Frozen(0x60, 0x60, 0x66);
 
+    // 暗色主题下的状态徽章底色：保持色相可辨但不刺眼。
+    private static readonly Brush DarkRunningBackground = Frozen(0x1D, 0x35, 0x22);
+    private static readonly Brush DarkDisabledBackground = Frozen(0x3B, 0x32, 0x17);
+    private static readonly Brush DarkErrorBackground = Frozen(0x3B, 0x1D, 0x22);
+    private static readonly Brush DarkStoppedBackground = Frozen(0x2D, 0x2D, 0x31);
+    private static readonly Brush DarkGridLineFallback = Frozen(0x2C, 0x2C, 0x2E);
+    private static readonly Brush LightGridLineFallback = Frozen(0xEE, 0xEE, 0xF0);
+
     private static ImageSource? _appIcon;
     private static bool _appIconLoaded;
 
@@ -68,11 +76,16 @@ internal static class Ui
     public static Brush CautionText => Lookup("SystemFillColorCautionBrush", FallbackAccent);
     public static Brush CriticalText => Lookup("SystemFillColorCriticalBrush", FallbackAccent);
 
-    public static Brush RunningBackground => RunningBackgroundFallback;
-    public static Brush DisabledBackground => DisabledBackgroundFallback;
-    public static Brush ErrorBackground => ErrorBackgroundFallback;
-    public static Brush StoppedBackground => StoppedBackgroundFallback;
+    public static Brush RunningBackground => ThemeManager.IsDark ? DarkRunningBackground : RunningBackgroundFallback;
+    public static Brush DisabledBackground => ThemeManager.IsDark ? DarkDisabledBackground : DisabledBackgroundFallback;
+    public static Brush ErrorBackground => ThemeManager.IsDark ? DarkErrorBackground : ErrorBackgroundFallback;
+    public static Brush StoppedBackground => ThemeManager.IsDark ? DarkStoppedBackground : StoppedBackgroundFallback;
     public static Brush StoppedForeground => Lookup("TextFillColorSecondaryBrush", StoppedForegroundFallback);
+
+    /// <summary>DataGrid 横向网格线：优先使用 WPF-UI 分隔线资源，随主题变化。</summary>
+    public static Brush GridLine =>
+        Lookup("DividerStrokeColorDefaultBrush",
+            ThemeManager.IsDark ? DarkGridLineFallback : LightGridLineFallback);
 
     public static ImageSource? AppIcon
     {

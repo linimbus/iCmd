@@ -13,6 +13,9 @@ public sealed class AppSettings
     /// <summary>界面语言代码；空字符串表示跟随系统。</summary>
     public string Language { get; set; } = Loc.AutoCode;
 
+    /// <summary>界面主题：空字符串跟随系统，light 为浅色，dark 为暗色。</summary>
+    public string Theme { get; set; } = "";
+
     public bool NotifyOnFailure { get; set; } = true;
     public bool ShowStartupHint { get; set; } = true;
 
@@ -181,6 +184,12 @@ public static class DataStore
                 : settings.McpAddress.Trim();
             settings.McpToken ??= "";
             settings.Language = Loc.Normalize(settings.Language) ?? Loc.AutoCode;
+            settings.Theme = (settings.Theme ?? "").Trim().ToLowerInvariant() switch
+            {
+                "light" => "light",
+                "dark" => "dark",
+                _ => ""
+            };
             settings.NotifyMinor ??= new NotificationLevelRule();
             settings.NotifyNormal ??= new NotificationLevelRule();
             settings.NotifyUrgent ??= new NotificationLevelRule();
